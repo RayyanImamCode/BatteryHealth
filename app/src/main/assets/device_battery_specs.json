@@ -1,0 +1,22 @@
+[
+  {"name": "Realme GT 7T", "models": ["RMX5085"], "typicalMah": 7000, "ratedMah": 6850, "energyWh": 26.24, "dualCell": true},
+  {"name": "OnePlus 13", "models": ["CPH2649", "CPH2653", "CPH2655", "PJZ110"], "typicalMah": 6000, "ratedMah": 5840, "dualCell": true},
+  {"name": "OnePlus 12", "models": ["CPH2573", "CPH2581", "PJD110"], "typicalMah": 5400, "ratedMah": 5260, "energyWh": 21.12, "dualCell": true},
+  {"name": "Google Pixel 10 Pro XL", "models": ["Pixel 10 Pro XL"], "typicalMah": 5200, "ratedMah": 5079, "dualCell": false},
+  {"name": "Google Pixel 10 Pro", "models": ["Pixel 10 Pro"], "typicalMah": 4870, "ratedMah": 4707, "dualCell": false},
+  {"name": "Google Pixel 10", "models": ["Pixel 10"], "typicalMah": 4970, "dualCell": false},
+  {"name": "Google Pixel 9 Pro XL", "models": ["Pixel 9 Pro XL"], "typicalMah": 5060, "ratedMah": 4942, "dualCell": false},
+  {"name": "Google Pixel 9 Pro", "models": ["Pixel 9 Pro"], "typicalMah": 4700, "ratedMah": 4558, "dualCell": false},
+  {"name": "Google Pixel 9", "models": ["Pixel 9"], "typicalMah": 4700, "dualCell": false},
+  {"name": "Google Pixel 8 Pro", "models": ["Pixel 8 Pro"], "typicalMah": 5050, "dualCell": false},
+  {"name": "Google Pixel 8", "models": ["Pixel 8"], "typicalMah": 4575, "dualCell": false},
+  {"name": "Samsung Galaxy S25 Ultra", "modelPrefix": "SM-S938", "typicalMah": 5000, "ratedMah": 4855, "dualCell": false},
+  {"name": "Samsung Galaxy S25+", "modelPrefix": "SM-S936", "typicalMah": 4900, "dualCell": false},
+  {"name": "Samsung Galaxy S25", "modelPrefix": "SM-S931", "typicalMah": 4000, "ratedMah": 3885, "dualCell": false},
+  {"name": "Samsung Galaxy S24 Ultra", "modelPrefix": "SM-S928", "typicalMah": 5000, "dualCell": false},
+  {"name": "Samsung Galaxy S24+", "modelPrefix": "SM-S926", "typicalMah": 4900, "dualCell": false},
+  {"name": "Samsung Galaxy S24", "modelPrefix": "SM-S921", "typicalMah": 4000, "ratedMah": 3880, "dualCell": false},
+  {"name": "Samsung Galaxy S23 Ultra", "modelPrefix": "SM-S918", "typicalMah": 5000, "dualCell": false},
+  {"name": "Samsung Galaxy S23+", "modelPrefix": "SM-S916", "typicalMah": 4700, "dualCell": false},
+  {"name": "Samsung Galaxy S23", "modelPrefix": "SM-S911", "typicalMah": 3900, "dualCell": false}
+]

@@ -1,0 +1,4 @@
+<resources>
+    <!-- Must match MUTED in BatteryWidget.kt. -->
+    <color name="widget_outline">#3F4945</color>
+</resources>

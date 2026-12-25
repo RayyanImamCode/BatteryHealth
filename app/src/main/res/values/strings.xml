@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">BatteryHealth</string>
+    <string name="channel_monitor">Battery monitoring</string>
+    <string name="channel_alerts">Monitoring problems</string>
+    <string name="restart_title">Battery monitoring stopped</string>
+    <string name="restart_text">Tap to start it again.</string>
+    <string name="widget_description">Battery level and live readings</string>
+</resources>

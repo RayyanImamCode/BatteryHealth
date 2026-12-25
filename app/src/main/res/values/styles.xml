@@ -1,0 +1,16 @@
+<resources>
+    <!-- 14sp must match NOTIFICATION_TEXT_SP, which the crop check measures with. -->
+    <style name="NotificationHeader" parent="TextAppearance.Compat.Notification.Title">
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="NotificationLine" parent="TextAppearance.Compat.Notification">
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

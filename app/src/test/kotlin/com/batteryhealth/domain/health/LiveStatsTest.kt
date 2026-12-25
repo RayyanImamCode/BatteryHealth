@@ -1,0 +1,89 @@
+package com.batteryhealth.domain.health
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LiveStatsTest {
+    private val stats = LiveStats(
+        socPercent = 61.0, charging = false, currentMa = -125.4, powerW = -1.04, voltageMv = 4048.0,
+        approximate = false, tempC = 27.64, avgCurrentMa = -340.0, percentPerHour = -5.25, timeLeftMs = 27_660_000,
+        sessionMah = 812.4, sessionMs = 4_320_000, screenOnMs = 2_400_000, screenOffMs = 4_200_000,
+        healthPercent = 95.0, healthLowAccuracy = false,
+    )
+
+    private fun full(m: Metric, s: LiveStats = stats) = formatMetric(m, s, compact = false, decimals = 1)
+    private fun compact(m: Metric, s: LiveStats = stats) = formatMetric(m, s, compact = true, decimals = 1)
+
+    @Test fun `full labels`() {
+        val expected = mapOf(
+            Metric.CURRENT_NOW to "-125 mA", Metric.POWER to "-1.0 W", Metric.TIME_LEFT to "7h 41m left",
+            Metric.AVG_CURRENT to "avg -340 mA", Metric.AVG_PERCENT_PER_HOUR to "-5.3 %/h",
+            Metric.MAH_USED to "812 mAh used", Metric.TEMPERATURE to "27.6 °C", Metric.VOLTAGE to "4.05 V",
+            Metric.SOC to "61%", Metric.SESSION_TIMER to "Session 1h 12m",
+            Metric.SCREEN_ON_OFF to "Screen on 40m, off 1h 10m", Metric.HEALTH to "Health 95.0%",
+        )
+        assertEquals(expected, Metric.entries.associateWith { full(it) })
+    }
+
+    @Test fun `compact labels`() {
+        val expected = mapOf(
+            Metric.CURRENT_NOW to "-125mA", Metric.POWER to "-1.0W", Metric.TIME_LEFT to "7h41m",
+            Metric.AVG_CURRENT to "avg -340mA", Metric.AVG_PERCENT_PER_HOUR to "-5.3%/h",
+            Metric.MAH_USED to "812mAh", Metric.TEMPERATURE to "27.6°C", Metric.VOLTAGE to "4.05V",
+            Metric.SOC to "61%", Metric.SESSION_TIMER to "1h12m", Metric.SCREEN_ON_OFF to "40m/1h10m",
+            Metric.HEALTH to "H95.0%",
+        )
+        assertEquals(expected, Metric.entries.associateWith { compact(it) })
+    }
+
+    @Test fun `charging wording and plus sign`() {
+        val s = stats.copy(charging = true, currentMa = 707.0)
+        assertEquals("+707 mA", full(Metric.CURRENT_NOW, s))
+        assertEquals("7h 41m to full", full(Metric.TIME_LEFT, s))
+        assertEquals("812 mAh added", full(Metric.MAH_USED, s))
+    }
+
+    @Test fun `values that round to zero have no sign`() {
+        assertEquals("0 mA", full(Metric.CURRENT_NOW, stats.copy(currentMa = -0.4)))
+        assertEquals("0.0 W", full(Metric.POWER, stats.copy(powerW = 0.04)))
+    }
+
+    @Test fun `whole volt readings are marked approximate`() {
+        val s = stats.copy(approximate = true, voltageMv = 4000.0, powerW = 5.3)
+        assertEquals("~4 V", full(Metric.VOLTAGE, s))
+        assertEquals("~+5.3 W", full(Metric.POWER, s))
+    }
+
+    @Test fun `low data health is marked`() {
+        val s = stats.copy(healthLowAccuracy = true)
+        assertEquals("Health ~95.0% (low data)", full(Metric.HEALTH, s))
+        assertEquals("H~95.0%", compact(Metric.HEALTH, s))
+    }
+
+    @Test fun `unknown values are left out`() {
+        val empty = LiveStats(null, null, null, null, null, false, null)
+        Metric.entries.forEach { assertNull(it.name, full(it, empty)) }
+        assertNull(full(Metric.SCREEN_ON_OFF, stats.copy(screenOffMs = null)))
+    }
+
+    @Test fun `session values take the sign of the discharge`() {
+        val tracker = SessionTracker()
+        listOf(0L, 30_000L, 60_000L).forEach { tracker.add(reading(it, ChargeStatus.DISCHARGING, currentMa = -350.0)) }
+        val s = liveStats(
+            reading(60_000, ChargeStatus.DISCHARGING, currentMa = -350.0), tracker.current,
+            DesignCapacity(7000.0, null), health = null,
+        )
+        assertEquals(-350.0, s.avgCurrentMa!!, 1e-9)
+        assertEquals(-10.0, s.percentPerHour!!, 1e-9)
+        assertEquals(5 * 3_600_000.0, s.timeLeftMs!!.toDouble(), 1.0)
+        assertEquals(60_000L, s.screenOnMs)
+        assertNull(s.healthPercent)
+    }
+
+    @Test fun `without a session only live values are known`() {
+        val s = liveStats(reading(0, soc = null), session = null, design = null, health = null)
+        assertEquals(1000.0, s.currentMa!!, 0.0)
+        listOf(s.charging, s.avgCurrentMa, s.percentPerHour, s.timeLeftMs, s.sessionMs).forEach { assertNull(it) }
+    }
+}
