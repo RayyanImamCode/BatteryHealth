@@ -8,3 +8,11 @@ local.properties
 *.jks
 *.keystore
 .claude/settings.local.json
+*.aab
+# Phone data and captures
+*.db
+*.db-shm
+*.db-wal
+/screenshots/
+/*.png
+/*.jpg
