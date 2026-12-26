@@ -80,7 +80,7 @@ private fun SessionCard(session: BatterySessionEntity, running: Boolean, onOpen:
     }
 }
 
-internal fun BatterySessionEntity.socRange() = "${number(startSoc, 0)}% → ${number(endSoc, 0)}%"
+internal fun BatterySessionEntity.socRange() = "${number(startSoc, 0)}%\u00A0→\u00A0${number(endSoc, 0)}%"
 internal fun BatterySessionEntity.length() = duration(endTimestamp - startTimestamp, false)
 internal fun BatterySessionEntity.amounts() = "${number(integratedMah, 0)} mAh • ${number(integratedWh, 2)} Wh"
 

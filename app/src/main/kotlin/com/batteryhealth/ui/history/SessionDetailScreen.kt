@@ -64,12 +64,13 @@ fun SessionDetailScreen(id: Long, onBack: () -> Unit) {
 @Composable
 internal fun ChargeMoved(session: BatterySessionEntity, counter: CounterDelta?) {
     val charging = session.type == SessionType.CHARGE
-    fun perPercent(value: Double?) = value?.let { " • ${number(it, 1)} mAh/%" }.orEmpty()
-    Text("Integrated Q: ${number(session.integratedMah, 0)} mAh" + perPercent(perPercent(session.integratedMah, session.coveredSoc)))
+    Text("Integrated Q: ${number(session.integratedMah, 0)} mAh")
+    perPercent(session.integratedMah, session.coveredSoc)?.let { Text("Integrated: ${number(it, 1)} mAh/%") }
     Text("${if (charging) "Energy supplied" else "Energy used"}: ${number(session.integratedWh, 2)} Wh")
     ProvenanceBadge(Provenance.CALCULATED)
     if (counter == null) return
-    Text("Counter Δ: ${number(counter.mah, 0)} mAh" + perPercent(counter.mahPerPercent))
+    Text("Counter Δ: ${number(counter.mah, 0)} mAh")
+    counter.mahPerPercent?.let { Text("Counter: ${number(it, 1)} mAh/%") }
     ProvenanceBadge(Provenance.REPORTED)
     Text(
         "REPORTED (BMS counter): the phone's own count, shown only as a cross-check. It is not the real capacity.",

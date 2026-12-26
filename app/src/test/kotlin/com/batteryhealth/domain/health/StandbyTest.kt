@@ -36,13 +36,15 @@ class StandbyTest {
     }
 
     @Test fun `the rate is a ratio of sums and counts idle hours without a drop`() {
-        val spans = listOf(StandbySpan(60 * minute, 0.0), StandbySpan(60 * minute, 1.0), StandbySpan(120 * minute, 1.0))
+        val spans = listOf(StandbySpan(60 * minute, 0.0), StandbySpan(60 * minute, 1.0), StandbySpan(360 * minute, 3.0))
         assertEquals(0.5, standbyPercentPerHour(spans)!!, 1e-12)
     }
 
-    @Test fun `the rate needs 2 percent in total`() {
+    @Test fun `the rate needs both 6 hours and 3 percent in total`() {
         assertNull(standbyPercentPerHour(emptyList()))
-        assertNull(standbyPercentPerHour(listOf(StandbySpan(600 * minute, 1.0))))
-        assertEquals(0.2, standbyPercentPerHour(listOf(StandbySpan(600 * minute, 2.0)))!!, 1e-12)
+        assertNull(standbyPercentPerHour(listOf(StandbySpan(600 * minute, 2.0))))
+        assertNull(standbyPercentPerHour(listOf(StandbySpan(360 * minute - 1, 3.0))))
+        assertEquals(0.5, standbyPercentPerHour(listOf(StandbySpan(360 * minute, 3.0)))!!, 1e-12)
+        assertEquals(0.5, standbyPercentPerHour(listOf(StandbySpan(180 * minute, 2.0), StandbySpan(180 * minute, 1.0)))!!, 1e-12)
     }
 }

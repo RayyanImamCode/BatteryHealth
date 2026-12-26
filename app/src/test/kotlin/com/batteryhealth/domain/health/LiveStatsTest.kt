@@ -46,9 +46,9 @@ class LiveStatsTest {
 
     @Test fun `a dual cell pack shows the 1S equivalent and says so`() {
         val s = stats.copy(charging = true, currentMa = 574.0, avgCurrentMa = -340.0, packMultiplier = 2.0)
-        assertEquals("+1,148 mA (1S eq)", full(Metric.CURRENT_NOW, s))
+        assertEquals("+1,148 mA (1S\u00A0eq)", full(Metric.CURRENT_NOW, s))
         assertEquals("+1148mA 1S", compact(Metric.CURRENT_NOW, s))
-        assertEquals("avg -680 mA (1S eq)", full(Metric.AVG_CURRENT, s))
+        assertEquals("avg -680 mA (1S\u00A0eq)", full(Metric.AVG_CURRENT, s))
         assertEquals("+574 mA pack · 2S", packCurrentDetail(574.0, 2.0))
     }
 

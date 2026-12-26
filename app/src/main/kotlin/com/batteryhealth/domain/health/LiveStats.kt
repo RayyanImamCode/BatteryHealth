@@ -118,11 +118,11 @@ fun formatMetric(metric: Metric, stats: LiveStats, compact: Boolean, decimals: I
 
 /**
  * A dual-cell pack that reports one cell shows the 1S equivalent, which matches the mAh figures and the design capacity.
- * Its label says so, because the sensor reads half of it.
+ * Its label says so, because the sensor reads half of it. The space inside the brackets does not break the line.
  */
 fun currentLabel(packMa: Double, multiplier: Double?, compact: Boolean = false): String = when (multiplier) {
     DUAL_CELL -> (packMa * DUAL_CELL).let {
-        if (compact) "${signed(it, 0)}mA 1S" else "${signed(it, 0, grouped = true)} mA (1S eq)"
+        if (compact) "${signed(it, 0)}mA 1S" else "${signed(it, 0, grouped = true)} mA (1S\u00A0eq)"
     }
     // Without a usable voltage it is unknown whether the current has to be doubled.
     null -> signed(packMa, 0) + if (compact) "mA pack" else " mA pack"

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.batteryhealth.BatteryHealthApp
@@ -114,7 +116,11 @@ fun MetricCard(
     Card(modifier.fillMaxHeight()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value ?: "—", style = MaterialTheme.typography.titleLarge)
+            // Long values such as "+1,188 mA (1S eq)" shrink instead of breaking the line.
+            Text(
+                value ?: "—", style = MaterialTheme.typography.titleLarge, softWrap = false, maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
+            )
             details.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             ProvenanceBadge(provenance)
         }
@@ -139,8 +145,10 @@ fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
                 selected = value == selected,
                 onClick = { onSelect(value) },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                // The default 12 dp cuts "mA pack" when four buttons share the row.
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 icon = {},
-                label = { Text(label, maxLines = 1) },
+                label = { Text(label, softWrap = false, maxLines = 1) },
             )
         }
     }

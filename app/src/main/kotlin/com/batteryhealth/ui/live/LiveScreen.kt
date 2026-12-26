@@ -172,7 +172,7 @@ private fun SessionCards(state: LiveState, charging: Boolean, history: List<Samp
         MetricCard(
             if (charging) "Added" else "Used", "${number(session.integratedMah, 0)} mAh", Provenance.CALCULATED,
             Modifier.weight(1f),
-            details = listOf("${if (charging) "Energy supplied" else "Energy used"}: ${number(session.integratedWh, 2)} Wh", "in $length"),
+            details = listOf("${if (charging) "Energy supplied" else "Energy used"}: ${number(session.integratedWh, 2)}\u00A0Wh", "in $length"),
         )
     }
     if (charging) {

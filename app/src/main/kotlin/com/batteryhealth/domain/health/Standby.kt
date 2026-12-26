@@ -37,13 +37,17 @@ fun standbySpans(points: List<ScreenPoint>): List<StandbySpan> {
 }
 
 /**
- * Screen-off drain as total drop over total time, or null until the drop adds up to enough. A single span may show no
+ * Screen-off drain as total drop over total time, or null until both add up to enough. A single span may show no
  * drop at all: leaving those out would make standby look worse than it is.
  */
 fun standbyPercentPerHour(spans: List<StandbySpan>): Double? {
     val drop = spans.sumOf { it.socDrop }
-    return if (drop < MIN_TOTAL_DROP) null else drop * 3_600_000 / spans.sumOf { it.elapsedMs }
+    val elapsedMs = spans.sumOf { it.elapsedMs }
+    return if (drop < MIN_TOTAL_DROP || elapsedMs < MIN_TOTAL_MS) null else drop * 3_600_000 / elapsedMs
 }
 
 private const val MIN_SPAN_MS = 3_600_000L
-private const val MIN_TOTAL_DROP = 2.0
+
+/** The level is a whole percent, so a smaller drop is mostly rounding. */
+private const val MIN_TOTAL_DROP = 3.0
+private const val MIN_TOTAL_MS = 6 * 3_600_000L

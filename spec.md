@@ -17,27 +17,30 @@ Build a native Android battery health & telemetry app in Kotlin + Jetpack Compos
 Real telemetry captured from this Realme GT 7T while USB charging (`status: 2`):
 - `Battery current: -661` / sysfs `current_now: -707` -> **milliamperes (mA), NOT µA (1,000× off Android contract), AND inverted sign (negative = charging)**.
 - `dumpsys battery` reported `voltage: 3` (truncated integer volts!) while sysfs `voltage_now` was `3753` (mV, single-cell).
-- Dual-cell BLPC47 pack: 7,000 mAh typical (6,850 mAh rated), 7.66 V nominal, 26.24 Wh energy — reported as single-cell voltage (~3.75 V), causing naive `V * I` power math to under-report by 2×.
+- `battery_now_voltage_type`, an undocumented OPLUS extra in the `ACTION_BATTERY_CHANGED` broadcast, is the only source of precise millivolts for an app. It changes only every 91 s (charging) to 196 s (discharging) in the median. Without it, fall back to whole volts and store `isTruncatedVoltage = true` on the sample.
+- `current_now` has a magnitude shortfall: its magnitude is 28–43 mA **pack current** (56–86 mA 1S-eq) below what `CHARGE_COUNTER` implies, charging and discharging alike. `CHARGE_COUNTER` itself is on the 1S-eq basis. Show both, never blend them.
+- Dual-cell BLPC47 pack: 7,000 mAh / 26.81 Wh typical (design default), 6,850 mAh / 26.24 Wh rated minimum (reference only), 7.66 V nominal — reported as single-cell voltage (~3.75 V), causing naive `V * I` power math to under-report by 2×.
 - `Charge counter: 1352000` µAh at `level: 23%` (`capacity: 24%`) -> scales linearly to ~5,633–5,878 mAh despite `cycle_count: 22` and `charge_full: 7000000`. Treat `CHARGE_COUNTER` strictly as a **raw BMS readout** and NEVER blend it into headline SoH%.
 
 Implement an automatic `SensorNormalizer` with a hidden diagnostic override + persistence:
 1. **Voltage normalization:** If `EXTRA_VOLTAGE` is in `(0, 100)`, treat it as truncated integer **volts** and flag it as `VOLTAGE_TRUNCATED_BUG` low-precision (do not crash on unprivileged sysfs `SecurityException`; handle safely, display a warning, or allow diagnostic note). If in `[2500, 5000]`, single-cell **mV**. If in `[5500, 10000]`, pack-level **mV** (disable 2× voltage multiplier automatically to prevent double-multiplying!). If `> 100000`, divide by 1000 (µV → mV).
-2. **Current normalization (scale):** Maintain rolling median of `|BATTERY_PROPERTY_CURRENT_NOW|`. If typical magnitude `>= 5000`, treat as µA (`÷ 1000` → mA). If `< 5000` (with screen-on active values typically 50–4000), treat as already **mA**. Confirm during onboarding probe.
+2. **Current normalization (scale):** Maintain rolling median of `|BATTERY_PROPERTY_CURRENT_NOW|`. If the median of 15 raw values is `>= 30000`, treat as µA (`÷ 1000` → mA), otherwise as already **mA**. Check the raw value, before the 2× dual-cell multiplier. Do not store a calibration from medians of 5000–30000, which are ambiguous. Confirm during onboarding probe.
 3. **Current polarity (sign):** Compare sign during known charging (`status == CHARGING`) vs discharging (`status == DISCHARGING`). If charging reads negative, invert globally so **positive = charging, negative = discharging** everywhere in the app, notification, and widget. Store calibrated polarity & scale in DataStore; expose manual override in Diagnostics.
 4. **Dual-cell multiplier:** When `isDualCell == true` AND voltage is single-cell range (`2.5–5.0 V`), calculate pack power as `P_W = 2.0 * V_cell * I_pack_A`, and scale integrated charge `Q_mah_equiv = 2.0 * integral(I_pack_mA dt)` (unless user switches topology override to "already scaled"). Display energy in Wh (`integral(P_W dt)`), which is invariant to cell wiring!
 5. **Android 14+ Cycle Count:** Read `BatteryManager.EXTRA_CYCLE_COUNT` when available (`API 34+`, value `>= 0`); label as `REPORTED` (hide gracefully if unavailable). Never attempt root/Shizuku shell commands.
 
 ### Core Battery Health Math Engine (`domain/health`)
 Use strict data-provenance badges (`REPORTED`, `CALCULATED`, `ESTIMATED`) across all UI.
-1. **Primary SoH (`CALCULATED`) — Energy- & Charge-Weighted Coulomb Counting:**
+1. **Primary SoH (`CALCULATED`) — Weighted Coulomb Counting:**
    - Sample every 2–5 s while charging (and every 15 s / screen-state broadcasts while discharging; coalesce safely during Doze).
    - Integrate charge `Q_in_mAh` and energy `E_in_Wh` using the trapezoidal rule across valid segments where charging state is continuous and `dt` has no large dropout gap (`dt <= 30 s`; mark gap flags otherwise).
    - For each charge session `j` with `deltaSoC >= 25%` (ignore micro top-ups for SoH calculation):
      - `Q_est_j = Q_in_mAh / (deltaSoC / 100.0)`
-     - `E_est_j = E_in_Wh / (deltaSoC / 100.0)`
      - Weight `w_j = (deltaSoC / 100.0)^2` (so 60–80% sessions dominate over 25% sessions), reducing weight if sensor gap > 5% of session duration or charging sat at 100% CV saturation unverified.
    - Reject outliers via Median Absolute Deviation (MAD) filter (`|x - median| > 3 * 1.4826 * MAD`) once `>= 5` sessions exist.
-   - Compute weighted mean `SoH_C = (weightedMean(Q_est) / Q_design) * 100%` and `SoH_E = (weightedMean(E_est) / E_design_Wh) * 100%` alongside weighted standard error (`± X.X%` uncertainty band).
+   - Show `E_in_Wh` only as "Energy supplied". Never turn it into a health percentage: charging voltage is above nominal and a partial charge covers only part of the voltage curve, so it reads too high.
+   - Show the session's `CHARGE_COUNTER` change (mAh and mAh/%) next to the integrated charge as a `REPORTED` (BMS counter) cross-check.
+   - Compute weighted mean `SoH_C = (weightedMean(Q_est) / Q_design) * 100%`, the only headline health figure, alongside weighted standard error (`± X.X%` uncertainty band).
    - Never clamp silently at 100% in raw stats; show e.g. `101.2%` in raw session view if measured above nominal, and explain nominal vs. typical manufacturing variance.
 2. **Confidence Gate (Mandatory Low-Data Warning):**
    - If qualifying charge sessions `< 5` OR cumulative Equivalent Full Cycles (`EFC = sum(|Q_in|) / Q_design`) `< 3.0`:
@@ -47,7 +50,8 @@ Use strict data-provenance badges (`REPORTED`, `CALCULATED`, `ESTIMATED`) across
    - Track discharging sessions with trapezoidal `Q_out` and `E_out`.
    - Compute Coulombic sanity ratio `eta = Q_out_total / Q_in_total` over overlapping cycles. Real Li-ion is >99%; if `eta` deviates outside `[0.90, 1.08]`, raise a diagnostic warning indicating likely Doze dropouts, dual-cell misconfiguration, or unit scaling error.
 4. **Relative Internal Resistance (`R_int`) Trend:**
-   - Capture paired `(V1, I1)` vs `(V2, I2)` transitions with `|I2 - I1| >= 0.5 A` within matched SoC (`40–60%`) and temp (`22–32°C`) windows: `R_int = |(V2 - V1) / (I2 - I1)|` (in mΩ). Plot trend over time without inventing a fake EOL percentage.
+   - Capture paired `(V1, I1)` vs `(V2, I2)` transitions with `|I2 - I1| >= 0.5 A` at `20–80%` SoC, within one 5 °C temperature bucket and with voltages at most 5 s old: `R_int = (V2 - V1) / (I2 - I1)` (in mΩ, positive only). In 2S, cell voltage over pack current is one cell's resistance. Plot trend over time without inventing a fake EOL percentage.
+   - Show "Unavailable on this device" when the voltage updates slower than every 30 s (median) or is stale on more than 80% of current jumps, as on the GT 7T.
 5. **Wear & Stress Tracking (Separate from SoH%):**
    - Track EFC, charging peak temperature exposure (`> 35°C`, `> 40°C` minutes), and high-SoC dwell (`> 80%`) as habit stats. Never blend wear scores into headline SoH%.
 
@@ -55,7 +59,7 @@ Use strict data-provenance badges (`REPORTED`, `CALCULATED`, `ESTIMATED`) across
 Bottom navigation bar (4 tabs + Settings icon in top bar): `Charging`, `Discharging`, `Health`, `History`. Material 3 dark-first sleek technical aesthetic (respect system theme toggle).
 
 1. **Onboarding / Setup Screen (First Launch + Accessible from Settings):**
-   - **Device Lookup:** Read `Build.MODEL` / `Build.DEVICE` and look up an offline bundled JSON spec database (`assets/device_battery_specs.json`). Pre-seed with Realme GT 7T (`RMX5085`: 7,000 mAh typical, 6,850 mAh rated, 26.24 Wh, dual-cell = true) plus ~15–20 common flagship entries, structured cleanly behind a `DeviceSpecRepository` so an online lookup can swap in later.
+   - **Device Lookup:** Read `Build.MODEL` / `Build.DEVICE` and look up an offline bundled JSON spec database (`assets/device_battery_specs.json`). Pre-seed with Realme GT 7T (`RMX5085`: 7,000 mAh / 26.81 Wh typical, 6,850 mAh / 26.24 Wh rated, dual-cell = true) plus ~15–20 common flagship entries, structured cleanly behind a `DeviceSpecRepository` so an online lookup can swap in later.
    - Ask user to **confirm or manually edit** Design Capacity (mAh) and optional Design Energy (Wh).
    - **Dual-Cell Toggle (Yes / No):** Pre-filled from DB, accompanied by a bold warning card explaining that choosing the wrong setting causes **2× errors** in wattage, mAh used, and calculated health.
    - **30-Second Sensor Probe (NOT a short capacity test):** Live card showing raw vs normalized Voltage, Current, Sign, and Watts; prompts user to plug/unplug once to auto-lock scale and sign. Clearly explain why a short % test cannot measure capacity (±40% error from 1% integer quantization).
@@ -71,6 +75,8 @@ Bottom navigation bar (4 tabs + Settings icon in top bar): `Charging`, `Discharg
 3. **Charging & Discharging Tabs (Inspired by AccuBattery layout):**
    - Horizontal segmented animated battery bar + large `%` + 3 compact estimate chips (Screen On, Screen Off, Combined / Time to Full when charging).
    - Clean metric cards: Battery Current (`W / mA`), Average Usage (`mA`, `%/h`, `mAh`), Voltage (`V`, showing pack vs. cell note if dual-cell), Temperature (`°C`), Screen On vs Off drain breakdown (on Discharging), Charge speed / Peak W / Session timer (on Charging).
+   - Label dual-cell current as `1,148 mA (1S eq)` with `574 mA pack · 2S` below it.
+   - Time left, screen on: measured mAh per percent divided into the recent average current, both from `current_now`. Screen off: `sum(deltaSoC) / sum(hours)` over uninterrupted screen-off spans of `>= 60 min`; show "Collecting standby data" until they add up to `>= 6 h` and `>= 3%`. Time to full: recent current of the running charge, slowing down above 80%.
    - Live mini sparkline of current/power for the active session.
 
 4. **Health Tab:**
@@ -101,6 +107,7 @@ Bottom navigation bar (4 tabs + Settings icon in top bar): `Charging`, `Discharg
 - Call `startForeground()` immediately inside `onStartCommand()` (within 5 s limit) wrapped in `try/catch` handling `SecurityException`, `MissingForegroundServiceTypeException`, and `ForegroundServiceStartNotAllowedException`; persist status to an internal ring-buffer log.
 - Restart gracefully on boot via `BOOT_COMPLETED` receiver if monitoring was enabled (respecting Android 15–17 FGS launch rules with safe WorkManager fallback/notification prompt if blocked).
 - Drive widget updates from the foreground service while screen is ON (user-configurable refresh interval: 5 s / 15 s / 30 s / 60 s; pause rapid pushes when screen is OFF to minimize battery overhead).
+- Hold a partial `WAKE_LOCK` only while plugged in, so charge sessions have no sampling gaps. Never hold one on battery.
 
 ### Jetpack Glance 1.2.0 Home Screen Widget
 - Fully customizable via a `GlanceAppWidget` configuration activity (choose metrics, order, separator, compact labels, theme opacity).
@@ -112,7 +119,7 @@ Bottom navigation bar (4 tabs + Settings icon in top bar): `Charging`, `Discharg
 
 ### Database & Architecture
 - Clean MVVM + unidirectional `StateFlow` UI state, repository layer, Room `2.8.5` entities:
-  - `BatterySampleEntity` (timestamp, level, status, rawVoltage, normalizedVoltageMv, rawCurrent, normalizedCurrentMa, powerW, tempC, screenOn, chargeCounterUah, plugType) — apply retention/downsampling for old raw samples (>14 days) to keep DB lean.
+  - `BatterySampleEntity` (timestamp, level, status, rawVoltage, normalizedVoltageMv, rawCurrent, normalizedCurrentMa, powerW, tempC, screenOn, chargeCounterUah, plugType, isTruncatedVoltage) — apply retention/downsampling for old raw samples (>14 days) to keep DB lean.
   - `BatterySessionEntity` (type CHARGE/DISCHARGE, start/end timestamps & SoC, integrated mAh & Wh, peakW, peakTempC, avgCurrentMa, gapRatio, qualifyingForHealth, estimatedCapacityMah, estimatedEnergyWh, userDeleted).
   - `InternalResistanceSampleEntity` (timestamp, soc, tempC, rIntMohm).
   - `DiagnosticLogEntity` (timestamp, tag, message).

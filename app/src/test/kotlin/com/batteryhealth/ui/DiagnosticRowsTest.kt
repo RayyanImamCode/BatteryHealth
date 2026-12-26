@@ -22,7 +22,7 @@ class DiagnosticRowsTest {
         val rows = rows(voltage = 4, sysfs = 4048)
         assertEquals(DiagnosticRow("EXTRA_VOLTAGE", "4", "4048 mV\nVOLTAGE_TRUNCATED_BUG", true), rows["EXTRA_VOLTAGE"])
         assertEquals("Used instead", rows["Precise voltage"]!!.normalized)
-        assertEquals(DiagnosticRow("CURRENT_NOW", "-561", "+561 mA pack · 2S\n+1,122 mA (1S eq)"), rows["CURRENT_NOW"])
+        assertEquals(DiagnosticRow("CURRENT_NOW", "-561", "+561 mA pack · 2S\n+1,122 mA (1S\u00A0eq)"), rows["CURRENT_NOW"])
         assertEquals("+4.54 W", rows["Pack power"]!!.normalized)
         assertEquals("mA", rows["Detected scale"]!!.normalized)
         assertEquals("Active", rows["Polarity inversion"]!!.normalized)
