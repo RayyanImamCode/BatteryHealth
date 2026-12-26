@@ -10,6 +10,9 @@ import com.batteryhealth.data.db.BatterySessionEntity
 import com.batteryhealth.data.db.InternalResistanceSampleDao
 import com.batteryhealth.data.db.InternalResistanceSampleEntity
 import com.batteryhealth.data.db.SampleAverage
+import com.batteryhealth.domain.health.CounterPoint
+import com.batteryhealth.domain.health.ScreenPoint
+import com.batteryhealth.domain.health.VoltagePoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 
@@ -27,6 +30,13 @@ class FakeSampleDao : BatterySampleDao {
     override suspend fun page(afterId: Long, limit: Int) = rows.filter { it.id > afterId }.take(limit)
     override suspend fun averageByTime(fromMs: Long, toMs: Long, bucketMs: Long) = emptyList<SampleAverage>()
     override suspend fun averageBySoc(fromMs: Long, toMs: Long) = emptyList<SampleAverage>()
+    override suspend fun firstCounter(fromMs: Long, toMs: Long) = counters(fromMs, toMs).firstOrNull()
+    override suspend fun lastCounter(fromMs: Long, toMs: Long) = counters(fromMs, toMs).lastOrNull()
+    private suspend fun counters(fromMs: Long, toMs: Long) =
+        between(fromMs, toMs).mapNotNull { s -> s.chargeCounterUah?.let { CounterPoint(s.level!!, it) } }
+    override suspend fun screenPoints(fromMs: Long, toMs: Long) =
+        between(fromMs, toMs).map { ScreenPoint(it.timestamp, it.level!!, it.status, it.screenOn) }
+    override suspend fun latestVoltages(limit: Int) = emptyList<VoltagePoint>()
     override suspend fun downsample(beforeMs: Long, bucketMs: Long) = Unit
 }
 

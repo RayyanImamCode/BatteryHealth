@@ -2,10 +2,12 @@ package com.batteryhealth.ui.history
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.batteryhealth.data.counterDelta
 import com.batteryhealth.data.db.BatterySampleDao
 import com.batteryhealth.data.db.BatterySessionDao
 import com.batteryhealth.data.db.BatterySessionEntity
 import com.batteryhealth.data.db.SampleAverage
+import com.batteryhealth.domain.health.CounterDelta
 import com.batteryhealth.domain.health.DesignCapacity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +57,14 @@ class SessionDetailViewModel(
             sampleDao.averageByTime(range.first, range.second, bucket).map { it.copy(x = it.x * bucket / 60_000) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Null while loading, and on a phone without a charge counter. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val counter: StateFlow<CounterDelta?> = state
+        .map { it?.session }
+        .distinctUntilChanged()
+        .mapLatest { it?.let { session -> counterDelta(sampleDao, session) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setDeleted(deleted: Boolean) {
         viewModelScope.launch { sessionDao.setDeleted(id, deleted) }

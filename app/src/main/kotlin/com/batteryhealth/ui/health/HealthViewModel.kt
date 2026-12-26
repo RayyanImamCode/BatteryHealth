@@ -4,24 +4,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.batteryhealth.data.BatteryMonitor
 import com.batteryhealth.data.capacityEstimates
+import com.batteryhealth.data.counterDelta
 import com.batteryhealth.data.db.BatterySampleDao
 import com.batteryhealth.data.db.BatterySessionDao
 import com.batteryhealth.data.db.BatterySessionEntity
 import com.batteryhealth.data.db.InternalResistanceSampleDao
-import com.batteryhealth.data.db.InternalResistanceSampleEntity
 import com.batteryhealth.data.db.SampleAverage
 import com.batteryhealth.data.db.SessionType
 import com.batteryhealth.data.sanityOf
 import com.batteryhealth.data.summarize
+import com.batteryhealth.domain.health.CounterDelta
 import com.batteryhealth.domain.health.DesignCapacity
 import com.batteryhealth.domain.health.HealthSummary
 import com.batteryhealth.domain.health.RawBatteryReading
+import com.batteryhealth.domain.health.ResistancePoint
+import com.batteryhealth.domain.health.ResistanceTrend
 import com.batteryhealth.domain.health.SanityRatio
 import com.batteryhealth.domain.health.TrendPoint
 import com.batteryhealth.domain.health.WearStats
-import com.batteryhealth.domain.health.dailyMedians
 import com.batteryhealth.domain.health.healthTrend
-import java.time.LocalDate
+import com.batteryhealth.domain.health.resistanceTrend
+import com.batteryhealth.domain.health.voltageCadence
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -42,7 +45,12 @@ data class HealthState(
     val trend: List<TrendPoint>,
     val sanity: SanityRatio?,
     val wear: WearStats,
-    val resistanceByDay: List<Pair<LocalDate, Double>>,
+    /** Null without usable samples. */
+    val resistance: ResistanceTrend?,
+    /** The phone updates its voltage too rarely to measure resistance. */
+    val resistanceUnavailable: Boolean,
+    /** The newest charge that counts toward health. */
+    val lastMeasurement: BatterySessionEntity?,
     /** Raw cycle count and charge counter. */
     val raw: RawBatteryReading?,
     val profiles: List<BatterySessionEntity>,
@@ -64,9 +72,17 @@ class HealthViewModel(
     }
     private val selected = MutableStateFlow<Long?>(null)
 
+    private val resistance = combine(
+        resistanceDao.observeAll(),
+        flow { emit(voltageCadence(sampleDao.latestVoltages(CADENCE_SAMPLES).reversed()).tooSlow) },
+    ) { rows, tooSlow ->
+        val trend = resistanceTrend(rows.map { ResistancePoint(it.timestamp, it.tempC, it.rIntMohm) }, ZoneId.systemDefault())
+        trend.takeIf { !tooSlow } to tooSlow
+    }
+
     /** Null until loaded. */
     val state: StateFlow<HealthState?> =
-        combine(sessionDao.observeAll(), resistanceDao.observeAll(), design, raw, selected, ::build)
+        combine(sessionDao.observeAll(), resistance, design, raw, selected, ::build)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -76,13 +92,20 @@ class HealthViewModel(
         .mapLatest { range -> range?.let { sampleDao.averageBySoc(it.first, it.second) }.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val counter: StateFlow<CounterDelta?> = state
+        .map { it?.lastMeasurement }
+        .distinctUntilChanged()
+        .mapLatest { it?.let { session -> counterDelta(sampleDao, session) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun selectProfile(id: Long) {
         selected.value = id
     }
 
     private fun build(
         sessions: List<BatterySessionEntity>,
-        resistances: List<InternalResistanceSampleEntity>,
+        resistance: Pair<ResistanceTrend?, Boolean>,
         design: DesignCapacity?,
         raw: RawBatteryReading?,
         selected: Long?,
@@ -99,7 +122,9 @@ class HealthViewModel(
                 chargingAbove40Ms = sessions.sumOf { it.chargingAbove40Ms },
                 above80SocMs = sessions.sumOf { it.above80SocMs },
             ),
-            resistanceByDay = dailyMedians(resistances.map { it.timestamp to it.rIntMohm }, ZoneId.systemDefault()),
+            resistance = resistance.first,
+            resistanceUnavailable = resistance.second,
+            lastMeasurement = sessions.find { it.qualifyingForHealth },
             raw = raw,
             profiles = profiles,
             selectedProfile = (profiles.find { it.id == selected } ?: profiles.firstOrNull())?.id,
@@ -109,5 +134,8 @@ class HealthViewModel(
     private companion object {
         const val MIN_PROFILE_SOC = 5.0
         const val MAX_PROFILES = 5
+
+        /** About a day of samples. */
+        const val CADENCE_SAMPLES = 5_000
     }
 }

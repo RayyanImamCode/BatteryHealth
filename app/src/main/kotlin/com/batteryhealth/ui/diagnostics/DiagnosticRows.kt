@@ -3,6 +3,8 @@ package com.batteryhealth.ui.diagnostics
 import com.batteryhealth.domain.health.CurrentPolarity
 import com.batteryhealth.domain.health.NormalizedReading
 import com.batteryhealth.domain.health.VoltageFlag
+import com.batteryhealth.domain.health.currentLabel
+import com.batteryhealth.domain.health.packCurrentDetail
 import java.util.Locale
 
 data class DiagnosticRow(val label: String, val raw: String, val normalized: String, val warning: Boolean = false)
@@ -30,7 +32,8 @@ fun diagnosticRows(r: NormalizedReading): List<DiagnosticRow> = listOfNotNull(
     },
     DiagnosticRow(
         "CURRENT_NOW", r.raw.rawCurrent.orNone(),
-        r.currentMa?.let { "${"%+.0f".format(Locale.ROOT, it)} mA" } ?: NONE,
+        r.currentMa?.let { listOfNotNull(packCurrentDetail(it, r.packMultiplier), currentLabel(it, r.packMultiplier)).joinToString("\n") }
+            ?: NONE,
     ),
     DiagnosticRow("Pack power", NONE, r.powerW?.let { "${"%+.2f".format(Locale.ROOT, it)} W" } ?: NONE),
     DiagnosticRow("Detected scale", NONE, if (r.scale.unitsPerMa == 1.0) "mA" else "µA"),

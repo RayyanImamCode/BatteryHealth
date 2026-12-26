@@ -13,6 +13,7 @@ fun reading(
     tempC: Double? = 25.0,
     lowPrecision: Boolean = false,
     scope: VoltageScope? = VoltageScope.SINGLE_CELL,
+    voltageSinceMs: Long? = timeMs,
 ) = NormalizedReading(
     raw = RawBatteryReading(
         timestampMs = timeMs, level = null, scale = null, status = status, rawVoltage = null, preciseVoltage = null,
@@ -33,6 +34,7 @@ fun reading(
     tempC = tempC,
     learnedScale = null,
     learnedPolarity = null,
+    voltageSinceMs = voltageSinceMs,
 )
 
 /**

@@ -21,6 +21,8 @@ data class BatterySampleEntity(
     val screenOn: Boolean,
     val chargeCounterUah: Int?,
     val plugType: Int,
+    /** [normalizedVoltageMv] is only whole volts, because no precise source was available. A real 4.000 V is false. */
+    @ColumnInfo(defaultValue = "0") val isTruncatedVoltage: Boolean = false,
 )
 
 enum class SessionType { CHARGE, DISCHARGE }

@@ -13,7 +13,7 @@ import com.batteryhealth.ui.ChoiceRow
 
 private enum class SampleMetric(val unit: String, val decimals: Int, val value: (SampleAverage) -> Double?) {
     VOLTAGE("V", 2, { s -> s.voltageMv?.let { it / 1000 } }),
-    CURRENT("mA", 0, { it.currentMa }),
+    CURRENT("mA pack", 0, { it.currentMa }),
     POWER("W", 1, { it.powerW }),
     TEMPERATURE("°C", 1, { it.tempC }),
 }

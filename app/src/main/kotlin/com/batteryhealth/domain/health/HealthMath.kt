@@ -56,9 +56,12 @@ data class ConfidenceGate(val qualifyingSessions: Int, val efc: Double) {
     }
 }
 
+/**
+ * There is no health figure from energy: charging voltage lies above nominal and a partial charge covers only part of
+ * the voltage curve, so energy in over design energy reads too high.
+ */
 data class HealthSummary(
     val sohCharge: SohEstimate?,
-    val sohEnergy: SohEstimate?,
     val gate: ConfidenceGate,
     /** SoH points per 30 days. Null while [gate] reports low accuracy. */
     val trendPerMonth: Double?,
@@ -72,12 +75,8 @@ fun summarizeHealth(
 ): HealthSummary {
     val gate = ConfidenceGate(estimates.size, equivalentFullCycles(totalChargeInMah, design))
     val chargePoints = estimates.map { SohPoint(it.timestampMs, it.capacityMah / design.mah * 100, it.weight) }
-    val energyPoints = design.wh?.let { wh ->
-        estimates.mapNotNull { e -> e.energyWh?.let { SohPoint(e.timestampMs, it / wh * 100, e.weight) } }
-    }.orEmpty()
     return HealthSummary(
         sohCharge = estimateSoh(chargePoints),
-        sohEnergy = estimateSoh(energyPoints),
         gate = gate,
         trendPerMonth = if (gate.lowAccuracy) null else slopePerMonth(rejectOutliers(chargePoints)),
     )
@@ -176,12 +175,47 @@ data class SanityRatio(val eta: Double) {
  */
 fun coulombicSanity(sessions: List<ChargeOverSoc>): SanityRatio? {
     val (charges, discharges) = sessions.partition { it.charging }
-    val inPerSoc = chargePerSoc(charges) ?: return null
-    val outPerSoc = chargePerSoc(discharges) ?: return null
+    val inPerSoc = chargePerSoc(charges, SessionTotals.MIN_QUALIFYING_SOC) ?: return null
+    val outPerSoc = chargePerSoc(discharges, SessionTotals.MIN_QUALIFYING_SOC) ?: return null
     return if (inPerSoc > 0) SanityRatio(outPerSoc / inPerSoc) else null
 }
 
-private fun chargePerSoc(sessions: List<ChargeOverSoc>): Double? {
+private fun chargePerSoc(sessions: List<ChargeOverSoc>, minSoc: Double): Double? {
     val soc = sessions.sumOf { it.coveredSoc }
-    return if (soc < SessionTotals.MIN_QUALIFYING_SOC) null else sessions.sumOf { it.chargeMah } / soc
+    return if (soc < minSoc) null else sessions.sumOf { it.chargeMah } / soc
+}
+
+/** Whole-percent SoC is too coarse to divide by until it has moved this far. */
+const val MIN_SOC_FOR_RATE = 3.0
+
+/** mAh per percent of SoC, or null while [soc] is too small to divide by. */
+fun perPercent(mah: Double, soc: Double): Double? = if (soc >= MIN_SOC_FOR_RATE) mah / soc else null
+
+/** One stored value of the phone's own charge counter. */
+data class CounterPoint(val level: Double, val chargeCounterUah: Int)
+
+/** Change of the phone's charge counter over a session, positive in its direction. A cross-check, never a capacity. */
+data class CounterDelta(val mah: Double, val mahPerPercent: Double?)
+
+/** @param first and [last] are the outer samples of the session that have a counter value */
+fun counterDelta(first: CounterPoint, last: CounterPoint, charging: Boolean): CounterDelta {
+    val direction = if (charging) 1 else -1
+    val mah = (last.chargeCounterUah - first.chargeCounterUah) / 1000.0 * direction
+    return CounterDelta(mah, perPercent(mah, (last.level - first.level) * direction))
+}
+
+/**
+ * Charge that moves the battery by one percent, per direction, as our own current integration measures it. The time
+ * estimates divide a measured current by it, so both must come from the same sensor: never use the charge counter here.
+ */
+data class MahPerPercent(val charging: Double?, val discharging: Double?) {
+    fun of(charging: Boolean): Double? = if (charging) this.charging else discharging
+}
+
+/** Falls back to the design capacity for a direction without measured sessions. */
+fun mahPerPercent(sessions: List<ChargeOverSoc>, design: DesignCapacity?): MahPerPercent {
+    val (charges, discharges) = sessions.partition { it.charging }
+    fun measured(list: List<ChargeOverSoc>) =
+        chargePerSoc(list, MIN_SOC_FOR_RATE)?.takeIf { it > 0 } ?: design?.let { it.mah / 100 }
+    return MahPerPercent(measured(charges), measured(discharges))
 }

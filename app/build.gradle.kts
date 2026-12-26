@@ -58,4 +58,8 @@ dependencies {
     testImplementation(libs.json)
     testImplementation(libs.androidx.glance.appwidget.testing)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Real SQLite for the migration test. Room already brings the Android variant of the driver interfaces.
+    testImplementation(libs.androidx.sqlite.bundled.jvm) {
+        exclude(group = "androidx.sqlite", module = "sqlite-jvm")
+    }
 }

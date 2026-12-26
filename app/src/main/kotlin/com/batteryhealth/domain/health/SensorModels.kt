@@ -81,4 +81,12 @@ data class NormalizedReading(
     /** New calibration the caller should persist. Null when there is nothing new. */
     val learnedScale: CurrentScale?,
     val learnedPolarity: CurrentPolarity?,
-)
+    /** When the current voltage value was first seen. Null while its age is unknown. */
+    val voltageSinceMs: Long? = null,
+) {
+    /**
+     * Current on the same basis as the design capacity ("1S equivalent"): twice the pack current on a dual-cell pack
+     * that reports one cell. For charge only. Power is pack voltage times pack current.
+     */
+    val equivalentCurrentMa: Double? get() = if (currentMa == null || packMultiplier == null) null else currentMa * packMultiplier
+}

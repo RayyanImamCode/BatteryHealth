@@ -44,6 +44,17 @@ class WidgetContentTest {
         fontScale = 1.15f,
     )
 
+    @Test fun `the longer dual cell labels fit every size`() {
+        val dual = WidgetSnapshot(SAMPLE_STATS.copy(packMultiplier = 2.0), "12:00")
+        check(DpSize(191.dp, 71.dp), dual, listOf("61%", "-2500mA 1S • 11h41m"))
+        check(DpSize(310.dp, 50.dp), dual, listOf("61%", "-2500mA 1S"))
+        check(
+            DpSize(250.dp, 125.dp), dual,
+            listOf("61%", "11h 41m left", "-10.1 W", "27.6 °C", "4.05 V", "-5.2 %/h", "1h11m/1h11m", "H~95.0% low"),
+            fontScale = 1.15f,
+        )
+    }
+
     @Test fun `without live readings no old value is shown`() =
         check(DpSize(310.dp, 150.dp), null, listOf("No live readings. Tap to open."), listOf("%"))
 }

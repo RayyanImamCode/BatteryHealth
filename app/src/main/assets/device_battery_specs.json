@@ -1,5 +1,5 @@
 [
-  {"name": "Realme GT 7T", "models": ["RMX5085"], "typicalMah": 7000, "ratedMah": 6850, "energyWh": 26.24, "dualCell": true},
+  {"name": "Realme GT 7T", "models": ["RMX5085"], "typicalMah": 7000, "ratedMah": 6850, "energyWh": 26.81, "ratedWh": 26.24, "dualCell": true},
   {"name": "OnePlus 13", "models": ["CPH2649", "CPH2653", "CPH2655", "PJZ110"], "typicalMah": 6000, "ratedMah": 5840, "dualCell": true},
   {"name": "OnePlus 12", "models": ["CPH2573", "CPH2581", "PJD110"], "typicalMah": 5400, "ratedMah": 5260, "energyWh": 21.12, "dualCell": true},
   {"name": "Google Pixel 10 Pro XL", "models": ["Pixel 10 Pro XL"], "typicalMah": 5200, "ratedMah": 5079, "dualCell": false},

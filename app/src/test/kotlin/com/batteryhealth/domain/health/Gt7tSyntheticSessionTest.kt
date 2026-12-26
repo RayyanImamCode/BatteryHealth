@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** End to end: raw GT 7T sensor values in, SoH out. The simulated battery really holds [WORN] mAh. */
 class Gt7tSyntheticSessionTest {
-    private val design = DesignCapacity(7000.0, 26.24)
+    private val design = DesignCapacity(7000.0, 26.81)
     private val gt7t = SensorSettings.defaultFor("RMX5085")
 
     private fun soh(vararg sessions: SessionTotals) = summarizeHealth(
@@ -40,12 +40,12 @@ class Gt7tSyntheticSessionTest {
         assertTrue(s.peakW!! > 90)
     }
 
-    @Test fun `without sysfs charge SoH still works and energy SoH is withheld`() {
+    @Test fun `without a precise voltage SoH still works and energy is marked unreliable`() {
         val s = simulateGt7t(WORN, 20.0, 80.0, sysfsReadable = false)
         val health = soh(s)
         assertEquals(95.0, health.sohCharge!!.percent, 0.2)
         assertFalse(s.energyReliable)
-        assertNull(health.sohEnergy)
+        assertNull(s.capacityEstimate(0)!!.energyWh)
     }
 
     @Test fun `wrong dual cell setting halves the result`() {
@@ -83,7 +83,6 @@ class Gt7tSyntheticSessionTest {
         assertEquals(95.0, full.sohCharge!!.percent, 0.3)
         assertEquals(1, full.sohCharge.sessionsRejected)
         assertTrue(full.sohCharge.standardError!! < 0.5)
-        assertNotNull(full.sohEnergy)
         assertNotNull(full.trendPerMonth)
     }
 

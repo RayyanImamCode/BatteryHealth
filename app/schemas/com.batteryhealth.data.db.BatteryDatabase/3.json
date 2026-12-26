@@ -1,0 +1,399 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "4e5fc4ec8337d2a146b601a62f6888ab",
+    "entities": [
+      {
+        "tableName": "battery_samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `level` REAL, `status` TEXT NOT NULL, `rawVoltage` INTEGER, `normalizedVoltageMv` REAL, `rawCurrent` INTEGER, `normalizedCurrentMa` REAL, `powerW` REAL, `tempC` REAL, `screenOn` INTEGER NOT NULL, `chargeCounterUah` INTEGER, `plugType` INTEGER NOT NULL, `isTruncatedVoltage` INTEGER NOT NULL DEFAULT 0)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "level",
+            "columnName": "level",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawVoltage",
+            "columnName": "rawVoltage",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "normalizedVoltageMv",
+            "columnName": "normalizedVoltageMv",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "rawCurrent",
+            "columnName": "rawCurrent",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "normalizedCurrentMa",
+            "columnName": "normalizedCurrentMa",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "powerW",
+            "columnName": "powerW",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "tempC",
+            "columnName": "tempC",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "screenOn",
+            "columnName": "screenOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chargeCounterUah",
+            "columnName": "chargeCounterUah",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "plugType",
+            "columnName": "plugType",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isTruncatedVoltage",
+            "columnName": "isTruncatedVoltage",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_battery_samples_timestamp",
+            "unique": false,
+            "columnNames": [
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_battery_samples_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
+          }
+        ]
+      },
+      {
+        "tableName": "battery_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `startTimestamp` INTEGER NOT NULL, `endTimestamp` INTEGER NOT NULL, `startSoc` REAL NOT NULL, `endSoc` REAL NOT NULL, `integratedMah` REAL NOT NULL, `integratedWh` REAL NOT NULL, `peakW` REAL, `peakTempC` REAL, `avgCurrentMa` REAL, `gapRatio` REAL NOT NULL, `coveredSoc` REAL NOT NULL, `qualifyingForHealth` INTEGER NOT NULL, `healthWeight` REAL, `estimatedCapacityMah` REAL, `estimatedEnergyWh` REAL, `chargingAbove35Ms` INTEGER NOT NULL, `chargingAbove40Ms` INTEGER NOT NULL, `above80SocMs` INTEGER NOT NULL, `screenOnMs` INTEGER NOT NULL DEFAULT 0, `screenOnMeasuredMs` INTEGER NOT NULL DEFAULT 0, `screenOnMah` REAL NOT NULL DEFAULT 0, `screenOffMs` INTEGER NOT NULL DEFAULT 0, `screenOffMeasuredMs` INTEGER NOT NULL DEFAULT 0, `screenOffMah` REAL NOT NULL DEFAULT 0, `userDeleted` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startTimestamp",
+            "columnName": "startTimestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endTimestamp",
+            "columnName": "endTimestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startSoc",
+            "columnName": "startSoc",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endSoc",
+            "columnName": "endSoc",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "integratedMah",
+            "columnName": "integratedMah",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "integratedWh",
+            "columnName": "integratedWh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "peakW",
+            "columnName": "peakW",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "peakTempC",
+            "columnName": "peakTempC",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "avgCurrentMa",
+            "columnName": "avgCurrentMa",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gapRatio",
+            "columnName": "gapRatio",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coveredSoc",
+            "columnName": "coveredSoc",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "qualifyingForHealth",
+            "columnName": "qualifyingForHealth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "healthWeight",
+            "columnName": "healthWeight",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "estimatedCapacityMah",
+            "columnName": "estimatedCapacityMah",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "estimatedEnergyWh",
+            "columnName": "estimatedEnergyWh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "chargingAbove35Ms",
+            "columnName": "chargingAbove35Ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chargingAbove40Ms",
+            "columnName": "chargingAbove40Ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "above80SocMs",
+            "columnName": "above80SocMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "screenOnMs",
+            "columnName": "screenOnMs",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "screenOnMeasuredMs",
+            "columnName": "screenOnMeasuredMs",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "screenOnMah",
+            "columnName": "screenOnMah",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "screenOffMs",
+            "columnName": "screenOffMs",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "screenOffMeasuredMs",
+            "columnName": "screenOffMeasuredMs",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "screenOffMah",
+            "columnName": "screenOffMah",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "userDeleted",
+            "columnName": "userDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_battery_sessions_startTimestamp",
+            "unique": false,
+            "columnNames": [
+              "startTimestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_battery_sessions_startTimestamp` ON `${TABLE_NAME}` (`startTimestamp`)"
+          }
+        ]
+      },
+      {
+        "tableName": "internal_resistance_samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `soc` REAL NOT NULL, `tempC` REAL NOT NULL, `rIntMohm` REAL NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "soc",
+            "columnName": "soc",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tempC",
+            "columnName": "tempC",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rIntMohm",
+            "columnName": "rIntMohm",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_internal_resistance_samples_timestamp",
+            "unique": false,
+            "columnNames": [
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_internal_resistance_samples_timestamp` ON `${TABLE_NAME}` (`timestamp`)"
+          }
+        ]
+      },
+      {
+        "tableName": "diagnostic_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, `tag` TEXT NOT NULL, `message` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestamp",
+            "columnName": "timestamp",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tag",
+            "columnName": "tag",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_diagnostic_logs_tag_timestamp",
+            "unique": false,
+            "columnNames": [
+              "tag",
+              "timestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_diagnostic_logs_tag_timestamp` ON `${TABLE_NAME}` (`tag`, `timestamp`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4e5fc4ec8337d2a146b601a62f6888ab')"
+    ]
+  }
+}

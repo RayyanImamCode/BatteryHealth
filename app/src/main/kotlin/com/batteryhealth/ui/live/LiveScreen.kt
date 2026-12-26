@@ -24,9 +24,11 @@ import com.batteryhealth.data.db.SampleAverage
 import com.batteryhealth.domain.health.ChargeStatus
 import com.batteryhealth.domain.health.Metric
 import com.batteryhealth.domain.health.Provenance
+import com.batteryhealth.domain.health.currentLabel
 import com.batteryhealth.domain.health.duration
 import com.batteryhealth.domain.health.formatMetric
 import com.batteryhealth.domain.health.number
+import com.batteryhealth.domain.health.packCurrentDetail
 import com.batteryhealth.domain.health.signed
 import com.batteryhealth.ui.CardColumn
 import com.batteryhealth.ui.CardPair
@@ -44,7 +46,7 @@ import com.batteryhealth.ui.formatDateTime
 fun LiveScreen(charging: Boolean, onNotifications: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel = containerViewModel(if (charging) "charging" else "discharging") {
         LiveViewModel(
-            charging, it.monitor, it.monitorSettingsStore.enabled, it.database.sessionDao(), it.database.sampleDao(), it.design,
+            charging, it.monitor, it.monitorSettingsStore.enabled, it.database.sessionDao(), it.database.sampleDao(), it.mahPerPercent,
         )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -94,21 +96,28 @@ private fun TimeChips(state: LiveState, charging: Boolean) {
         Text(goal + condition, style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             TimeChip("Screen on", state.timeLeft.screenOn, Modifier.weight(1f))
-            TimeChip("Screen off", state.timeLeft.screenOff, Modifier.weight(1f))
+            TimeChip(
+                "Screen off", state.timeLeft.screenOff, Modifier.weight(1f),
+                missing = if (state.collectingStandby) "Collecting standby data" else null,
+            )
             TimeChip("Combined", state.timeLeft.combined, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun TimeChip(label: String, ms: Long?, modifier: Modifier) {
+private fun TimeChip(label: String, ms: Long?, modifier: Modifier, missing: String? = null) {
     Card(modifier) {
         Column(Modifier.padding(10.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                ms?.let { duration(it, false) } ?: "—",
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            if (missing != null) {
+                Text(missing, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(
+                    ms?.let { duration(it, false) } ?: "—",
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -118,7 +127,10 @@ private fun LiveCards(state: LiveState) {
     val stats = state.stats
     fun text(metric: Metric, decimals: Int = 1) = formatMetric(metric, stats, compact = false, decimals)
     CardPair {
-        MetricCard("Current", text(Metric.CURRENT_NOW), Provenance.REPORTED, Modifier.weight(1f))
+        MetricCard(
+            "Current", text(Metric.CURRENT_NOW), Provenance.REPORTED, Modifier.weight(1f),
+            details = listOfNotNull(stats.currentMa?.let { packCurrentDetail(it, stats.packMultiplier) }),
+        )
         MetricCard("Power", text(Metric.POWER, 2), Provenance.CALCULATED, Modifier.weight(1f))
     }
     CardPair {
@@ -150,15 +162,17 @@ private fun SessionCards(state: LiveState, charging: Boolean, history: List<Samp
     )
     val sign = if (charging) 1 else -1
     val length = duration(session.endTimestamp - session.startTimestamp, false)
+    val average = session.avgCurrentMa?.let { it * sign }
     val rate = state.percentPerHour?.let { "${signed(it * sign, 1)} %/h" }
     CardPair {
         MetricCard(
-            "Average", session.avgCurrentMa?.let { "${signed(it * sign, 0)} mA" }, Provenance.CALCULATED, Modifier.weight(1f),
-            details = listOfNotNull(rate.takeIf { !charging }),
+            "Average", average?.let { currentLabel(it, state.stats.packMultiplier) }, Provenance.CALCULATED, Modifier.weight(1f),
+            details = listOfNotNull(average?.let { packCurrentDetail(it, state.stats.packMultiplier) }, rate.takeIf { !charging }),
         )
         MetricCard(
             if (charging) "Added" else "Used", "${number(session.integratedMah, 0)} mAh", Provenance.CALCULATED,
-            Modifier.weight(1f), details = listOf("${number(session.integratedWh, 2)} Wh", "in $length"),
+            Modifier.weight(1f),
+            details = listOf("${if (charging) "Energy supplied" else "Energy used"}: ${number(session.integratedWh, 2)} Wh", "in $length"),
         )
     }
     if (charging) {
@@ -189,7 +203,7 @@ private fun Sparkline(session: BatterySessionEntity, history: List<SampleAverage
     var power by rememberSaveable { mutableStateOf(false) }
     val points = history.mapNotNull { s -> (if (power) s.powerW else s.currentMa)?.let { s.x to it } }
     SectionCard(if (power) "Power" else "Current") {
-        ChoiceRow(listOf(false to "mA", true to "W"), power) { power = it }
+        ChoiceRow(listOf(false to "mA pack", true to "W"), power) { power = it }
         if (points.size < 2) {
             Text("The graph appears after a few samples.")
             return@SectionCard
@@ -197,7 +211,7 @@ private fun Sparkline(session: BatterySessionEntity, history: List<SampleAverage
         SeriesChart(listOf(ChartSeries(points)), { "" }, { "" }, height = 72.dp, showAxes = false)
         val low = points.minOf { it.second }
         val high = points.maxOf { it.second }
-        val (unit, decimals) = if (power) "W" to 1 else "mA" to 0
+        val (unit, decimals) = if (power) "W" to 1 else "mA pack" to 0
         Text(
             "${signed(low, decimals)} to ${signed(high, decimals)} $unit since ${formatDateTime(session.startTimestamp)}",
             style = MaterialTheme.typography.bodySmall,

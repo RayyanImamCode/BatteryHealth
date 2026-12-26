@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HealthMathTest {
-    private val gt7t = DesignCapacity(7000.0, 26.24)
+    private val gt7t = DesignCapacity(7000.0, 26.81)
     private val month = 30L * 24 * 3_600_000
 
     private fun estimate(mah: Double, weight: Double = 0.25, time: Long = 0, wh: Double? = null) =
@@ -64,19 +64,44 @@ class HealthMathTest {
     @Test fun `no sessions gives no number`() {
         val s = summarizeHealth(emptyList(), 0.0, gt7t)
         assertNull(s.sohCharge)
-        assertNull(s.sohEnergy)
         assertNull(s.trendPerMonth)
         assertTrue(s.gate.lowAccuracy)
     }
 
-    @Test fun `energy SoH uses only sessions with energy and needs a design value`() {
-        val sessions = listOf(estimate(7000.0, wh = 25.0), estimate(7000.0, wh = null))
-        val s = summarizeHealth(sessions, 0.0, gt7t)
-        assertEquals(25.0 / 26.24 * 100, s.sohEnergy!!.percent, 1e-9)
-        assertEquals(1, s.sohEnergy.sessionsUsed)
-        assertNull(s.sohEnergy.standardError)
-        assertEquals(2, s.sohCharge!!.sessionsUsed)
-        assertNull(summarizeHealth(sessions, 0.0, DesignCapacity(7000.0, null)).sohEnergy)
+    @Test fun `energy never changes health`() {
+        val without = summarizeHealth(listOf(estimate(6650.0)), 0.0, DesignCapacity(7000.0, null))
+        assertEquals(without, summarizeHealth(listOf(estimate(6650.0, wh = 30.0)), 0.0, gt7t))
+    }
+
+    // --- charge per percent ---
+
+    @Test fun `mAh per percent is a ratio of sums per direction`() {
+        val sessions = listOf(session(true, 3513.2, 56.0), session(false, 4372.9, 73.0), session(false, 60.0, 2.0))
+        val scale = mahPerPercent(sessions, gt7t)
+        assertEquals(3513.2 / 56, scale.of(charging = true)!!, 1e-9)
+        assertEquals(4432.9 / 75, scale.of(charging = false)!!, 1e-9)
+    }
+
+    @Test fun `mAh per percent falls back to design only without measured sessions`() {
+        val scale = mahPerPercent(listOf(session(false, 4372.9, 73.0)), gt7t)
+        assertEquals(70.0, scale.charging!!, 0.0)
+        assertEquals(59.9, scale.discharging!!, 0.01)
+        assertEquals(70.0, mahPerPercent(listOf(session(false, 100.0, 2.9)), gt7t).discharging!!, 0.0)
+        assertEquals(70.0, mahPerPercent(listOf(session(false, -100.0, 5.0)), gt7t).discharging!!, 0.0)
+        assertNull(mahPerPercent(emptyList(), null).discharging)
+    }
+
+    @Test fun `counter delta is positive in the direction of the session`() {
+        val high = CounterPoint(97.0, 6_300_000)
+        val low = CounterPoint(20.0, 1_296_000)
+        assertEquals(CounterDelta(5004.0, 5004.0 / 77), counterDelta(high, low, charging = false))
+        assertEquals(CounterDelta(5004.0, 5004.0 / 77), counterDelta(low, high, charging = true))
+        assertEquals(-5004.0, counterDelta(high, low, charging = true).mah, 0.0)
+    }
+
+    @Test fun `counter per percent needs 3 points of SoC`() {
+        assertNull(counterDelta(CounterPoint(50.0, 3_000_000), CounterPoint(52.0, 3_130_000), true).mahPerPercent)
+        assertEquals(65.0, counterDelta(CounterPoint(50.0, 3_000_000), CounterPoint(53.0, 3_195_000), true).mahPerPercent!!, 1e-9)
     }
 
     @Test fun `design values must be positive`() {

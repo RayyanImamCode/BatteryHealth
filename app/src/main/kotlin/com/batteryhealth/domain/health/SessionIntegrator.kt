@@ -105,8 +105,8 @@ class SessionIntegrator(private val charging: Boolean) {
         val elapsed = (b.raw.timestampMs - a.raw.timestampMs).coerceAtLeast(0)
         durationMs += elapsed
         val dt = segmentMs(a, b)
-        val chargeA = a.equivalentCurrentMa()
-        val chargeB = b.equivalentCurrentMa()
+        val chargeA = a.equivalentCurrentMa
+        val chargeB = b.equivalentCurrentMa
         if (dt == null || !belongs(a) || !belongs(b) || chargeA == null || chargeB == null ||
             a.socPercent == null || b.socPercent == null
         ) {
@@ -128,7 +128,4 @@ class SessionIntegrator(private val charging: Boolean) {
         ChargeStatus.DISCHARGING -> !charging
         ChargeStatus.NOT_CHARGING, ChargeStatus.UNKNOWN -> false
     }
-
-    private fun NormalizedReading.equivalentCurrentMa(): Double? =
-        if (currentMa == null || packMultiplier == null) null else currentMa * packMultiplier
 }

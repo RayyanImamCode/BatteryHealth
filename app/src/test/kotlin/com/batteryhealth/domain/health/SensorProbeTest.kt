@@ -1,7 +1,5 @@
 package com.batteryhealth.domain.health
 
-import java.time.LocalDate
-import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,11 +28,5 @@ class SensorProbeTest {
         assertTrue(
             probe(ChargeStatus.CHARGING to 600.0, ChargeStatus.DISCHARGING to 600.0, ChargeStatus.DISCHARGING to -300.0).confirmed,
         )
-    }
-
-    @Test fun `resistance is one median per day in date order`() {
-        val day = 86_400_000L
-        val byDay = dailyMedians(listOf(day to 50.0, 0L to 40.0, 1000L to 60.0, 2000L to 900.0), ZoneOffset.UTC)
-        assertEquals(listOf(LocalDate.of(1970, 1, 1) to 60.0, LocalDate.of(1970, 1, 2) to 50.0), byDay)
     }
 }

@@ -25,8 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.batteryhealth.data.db.SampleAverage
+import com.batteryhealth.domain.health.BUCKET_C
 import com.batteryhealth.domain.health.HealthSummary
 import com.batteryhealth.domain.health.Provenance
+import com.batteryhealth.domain.health.ResistanceTrend
 import com.batteryhealth.domain.health.SanityRatio
 import com.batteryhealth.domain.health.SohEstimate
 import com.batteryhealth.domain.health.TrendPoint
@@ -45,9 +47,10 @@ import com.batteryhealth.ui.components.SeriesChart
 import com.batteryhealth.ui.components.SeriesStyle
 import com.batteryhealth.ui.containerViewModel
 import com.batteryhealth.ui.formatDateTime
+import com.batteryhealth.ui.history.ChargeMoved
+import com.batteryhealth.ui.history.socRange
 import com.batteryhealth.ui.settings.Amber
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -60,6 +63,7 @@ fun HealthScreen(onSetup: () -> Unit, modifier: Modifier = Modifier) {
         )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val counter by viewModel.counter.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val current = state ?: return
     CardColumn(modifier) {
@@ -73,10 +77,13 @@ fun HealthScreen(onSetup: () -> Unit, modifier: Modifier = Modifier) {
             summary.gate.warning?.let { LowDataBanner(it) }
             Headline(summary)
         }
+        current.lastMeasurement?.let { session ->
+            SectionCard("Last charge that counts, ${session.socRange()}") { ChargeMoved(session, counter) }
+        }
         Counters(current)
         SectionCard("Battery health over time") { TrendChart(current.trend) }
         SectionCard("Recent charge profile") { Profiles(current, profile, viewModel::selectProfile) }
-        SectionCard("Internal resistance") { Resistance(current.resistanceByDay) }
+        SectionCard("Internal resistance") { Resistance(current.resistance, current.resistanceUnavailable) }
         SanityCard(current.sanity)
         WearCard(current.wear)
     }
@@ -108,7 +115,6 @@ private fun Headline(summary: HealthSummary) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ProvenanceBadge(summary.gate.provenance)
                 Text(describe("By charge", soh))
-                Text(describe("By energy", summary.sohEnergy))
                 val trend = summary.trendPerMonth
                 Text(
                     if (summary.gate.lowAccuracy) "Trend: needs more data"
@@ -205,14 +211,19 @@ private fun Profiles(state: HealthState, samples: List<SampleAverage>, onSelect:
 }
 
 @Composable
-private fun Resistance(byDay: List<Pair<LocalDate, Double>>) {
+private fun Resistance(trend: ResistanceTrend?, unavailable: Boolean) {
+    if (unavailable) {
+        Text("Unavailable on this device — voltage updates too slowly for reliable resistance readings.")
+        return
+    }
+    val byDay = trend?.byDay.orEmpty()
     val latest = byDay.lastOrNull()
     if (latest != null) {
         Text("${number(latest.second, 0)} mΩ", style = MaterialTheme.typography.titleLarge)
         ProvenanceBadge(Provenance.ESTIMATED)
     }
     if (byDay.size < 2) {
-        Text("The trend appears after two days with current jumps at 40–60% charge and 22–32 °C.")
+        Text("The trend appears after two days with current jumps at 20–80% charge and a similar temperature.")
         return
     }
     val first = byDay.first().first
@@ -222,7 +233,10 @@ private fun Resistance(byDay: List<Pair<LocalDate, Double>>) {
         formatX = { first.plusDays(it.toLong()).format(DAY) },
         formatY = { number(it, 1) },
     )
-    Text("Daily median in mΩ. Only the change over time means something.", style = MaterialTheme.typography.bodySmall)
+    Text(
+        "Daily median for one cell in mΩ at ${trend!!.bucketC}–${trend.bucketC + BUCKET_C} °C. Only the change over time means something.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

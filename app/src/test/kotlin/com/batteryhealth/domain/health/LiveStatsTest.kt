@@ -44,6 +44,33 @@ class LiveStatsTest {
         assertEquals("812 mAh added", full(Metric.MAH_USED, s))
     }
 
+    @Test fun `a dual cell pack shows the 1S equivalent and says so`() {
+        val s = stats.copy(charging = true, currentMa = 574.0, avgCurrentMa = -340.0, packMultiplier = 2.0)
+        assertEquals("+1,148 mA (1S eq)", full(Metric.CURRENT_NOW, s))
+        assertEquals("+1148mA 1S", compact(Metric.CURRENT_NOW, s))
+        assertEquals("avg -680 mA (1S eq)", full(Metric.AVG_CURRENT, s))
+        assertEquals("+574 mA pack · 2S", packCurrentDetail(574.0, 2.0))
+    }
+
+    @Test fun `a single cell shows plain mA and an unknown multiplier shows the pack value`() {
+        assertEquals("-574 mA", currentLabel(-574.0, 1.0))
+        assertNull(packCurrentDetail(-574.0, 1.0))
+        assertEquals("-574 mA pack", currentLabel(-574.0, null))
+        assertEquals("-574mA pack", currentLabel(-574.0, null, compact = true))
+        assertNull(packCurrentDetail(-574.0, null))
+    }
+
+    @Test fun `time to full follows the recent current and not the average of the charge`() {
+        val tracker = SessionTracker()
+        // An hour at 5 %/h, then an hour at 10 %/h.
+        for (s in 0..7200 step 30) {
+            tracker.add(reading(s * 1000L, soc = 20.0 + if (s <= 3600) s / 720.0 else 5 + (s - 3600) / 360.0, currentMa = if (s <= 3600) 175.0 else 350.0))
+        }
+        val s = liveStats(reading(7_200_000, soc = 35.0, currentMa = 350.0), tracker.current, MahPerPercent(70.0, 70.0), health = null)
+        assertEquals(7.5, s.percentPerHour!!, 1e-6)
+        assertEquals(6.5, s.timeLeftMs!! / 3_600_000.0, 0.01)
+    }
+
     @Test fun `values that round to zero have no sign`() {
         assertEquals("0 mA", full(Metric.CURRENT_NOW, stats.copy(currentMa = -0.4)))
         assertEquals("0.0 W", full(Metric.POWER, stats.copy(powerW = 0.04)))
@@ -72,7 +99,7 @@ class LiveStatsTest {
         listOf(0L, 30_000L, 60_000L).forEach { tracker.add(reading(it, ChargeStatus.DISCHARGING, currentMa = -350.0)) }
         val s = liveStats(
             reading(60_000, ChargeStatus.DISCHARGING, currentMa = -350.0), tracker.current,
-            DesignCapacity(7000.0, null), health = null,
+            MahPerPercent(70.0, 70.0), health = null,
         )
         assertEquals(-350.0, s.avgCurrentMa!!, 1e-9)
         assertEquals(-10.0, s.percentPerHour!!, 1e-9)
@@ -82,7 +109,7 @@ class LiveStatsTest {
     }
 
     @Test fun `without a session only live values are known`() {
-        val s = liveStats(reading(0, soc = null), session = null, design = null, health = null)
+        val s = liveStats(reading(0, soc = null), session = null, mahPerPercent = null, health = null)
         assertEquals(1000.0, s.currentMa!!, 0.0)
         listOf(s.charging, s.avgCurrentMa, s.percentPerHour, s.timeLeftMs, s.sessionMs).forEach { assertNull(it) }
     }

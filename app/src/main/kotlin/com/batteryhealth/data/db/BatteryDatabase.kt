@@ -8,6 +8,9 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import com.batteryhealth.domain.health.CounterPoint
+import com.batteryhealth.domain.health.ScreenPoint
+import com.batteryhealth.domain.health.VoltagePoint
 import kotlinx.coroutines.flow.Flow
 
 @Database(
@@ -17,9 +20,9 @@ import kotlinx.coroutines.flow.Flow
         InternalResistanceSampleEntity::class,
         DiagnosticLogEntity::class,
     ],
-    version = 2,
-    // 2: screen on/off use per session.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    // 2: screen on/off use per session. 3: whole-volt flag per sample.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class BatteryDatabase : RoomDatabase() {
     abstract fun sampleDao(): BatterySampleDao
@@ -53,6 +56,32 @@ interface BatterySampleDao {
             "FROM battery_samples WHERE timestamp BETWEEN :fromMs AND :toMs AND level IS NOT NULL GROUP BY 1 ORDER BY 1",
     )
     suspend fun averageBySoc(fromMs: Long, toMs: Long): List<SampleAverage>
+
+    /** Some phones report 0 instead of leaving the counter out. */
+    @Query(
+        "SELECT level, chargeCounterUah FROM battery_samples WHERE timestamp BETWEEN :fromMs AND :toMs " +
+            "AND chargeCounterUah > 0 AND level IS NOT NULL ORDER BY timestamp LIMIT 1",
+    )
+    suspend fun firstCounter(fromMs: Long, toMs: Long): CounterPoint?
+
+    @Query(
+        "SELECT level, chargeCounterUah FROM battery_samples WHERE timestamp BETWEEN :fromMs AND :toMs " +
+            "AND chargeCounterUah > 0 AND level IS NOT NULL ORDER BY timestamp DESC LIMIT 1",
+    )
+    suspend fun lastCounter(fromMs: Long, toMs: Long): CounterPoint?
+
+    @Query(
+        "SELECT timestamp, level, status, screenOn FROM battery_samples WHERE timestamp BETWEEN :fromMs AND :toMs " +
+            "AND level IS NOT NULL ORDER BY timestamp",
+    )
+    suspend fun screenPoints(fromMs: Long, toMs: Long): List<ScreenPoint>
+
+    /** The latest samples, newest first. Whole-volt fallbacks have no voltage here. */
+    @Query(
+        "SELECT timestamp, CASE WHEN isTruncatedVoltage THEN NULL ELSE normalizedVoltageMv END AS voltageMv, " +
+            "normalizedCurrentMa AS currentMa FROM battery_samples ORDER BY timestamp DESC LIMIT :limit",
+    )
+    suspend fun latestVoltages(limit: Int): List<VoltagePoint>
 
     /** Keeps one sample per [bucketMs] among samples older than [beforeMs]. */
     @Query(

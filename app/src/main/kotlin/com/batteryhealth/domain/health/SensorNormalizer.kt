@@ -14,6 +14,10 @@ class SensorNormalizer {
     private val invertedWhileCharging = ArrayDeque<Boolean>()
     private val invertedWhileDischarging = ArrayDeque<Boolean>()
 
+    private var lastReadMs: Long? = null
+    private var lastMillivolts: Double? = null
+    private var voltageSinceMs: Long? = null
+
     fun normalize(raw: RawBatteryReading, settings: SensorSettings): NormalizedReading {
         val rawCurrent = raw.rawCurrent?.takeIf { it != Int.MIN_VALUE }
         if (rawCurrent != null) observe(rawCurrent, raw.status)
@@ -51,9 +55,22 @@ class SensorNormalizer {
             tempC = raw.temperatureDeciC?.let { it / 10.0 },
             learnedScale = provenScale.takeIf { it != settings.calibratedScale },
             learnedPolarity = provenPolarity.takeIf { it != settings.calibratedPolarity },
+            voltageSinceMs = voltageSince(voltage.millivolts, raw.timestampMs),
         )
     }
 
+    /** Null for the first value and after a pause, because then the change happened at an unknown time. */
+    private fun voltageSince(millivolts: Double?, nowMs: Long): Long? {
+        val last = lastReadMs
+        if (last == null || millivolts != lastMillivolts) {
+            voltageSinceMs = nowMs.takeIf { last != null && nowMs - last in 0..MAX_SEGMENT_MS }
+        }
+        lastReadMs = nowMs
+        lastMillivolts = millivolts
+        return voltageSinceMs
+    }
+
+    /** Takes the raw sensor value. The dual-cell multiplier comes later and must never influence the unit. */
     private fun observe(rawCurrent: Int, status: ChargeStatus) {
         // Near-zero readings say nothing about unit or sign.
         if (abs(rawCurrent) < MIN_EVIDENCE) return
@@ -66,15 +83,15 @@ class SensorNormalizer {
     }
 
     /**
-     * Scale that is safe to persist. 5000..30000 is ambiguous (fast charging in mA or idling in µA), so it proves
-     * nothing. A low median must not undo a stored µA calibration, because an idle µA device also reads low.
+     * Scale that is safe to persist. 5000..30000 is ambiguous (fast charging in mA or idling in µA): it is read as mA
+     * but never persisted. A low median must not undo a stored µA calibration, because an idle µA device also reads low.
      */
     private fun provenScale(calibrated: CurrentScale?): CurrentScale? {
         if (magnitudes.size < WINDOW) return null
         val median = median(magnitudes)
         return when {
-            median >= CERTAIN_MICROAMPS -> CurrentScale.MICROAMPS
-            median < MICROAMP_THRESHOLD && calibrated == null -> CurrentScale.MILLIAMPS
+            median >= MICROAMP_THRESHOLD -> CurrentScale.MICROAMPS
+            median < CERTAIN_MILLIAMPS && calibrated == null -> CurrentScale.MILLIAMPS
             else -> null
         }
     }
@@ -120,10 +137,12 @@ class SensorNormalizer {
         const val WINDOW = 15
         const val STRONG_VOTES = 12
         const val MIN_EVIDENCE = 50
-        const val MICROAMP_THRESHOLD = 5_000.0
 
-        /** No phone charges at 30 A, so a larger value cannot be mA. */
-        const val CERTAIN_MICROAMPS = 30_000.0
+        /** Below this the unit can be stored as mA. */
+        const val CERTAIN_MILLIAMPS = 5_000.0
+
+        /** No phone charges at 30 A, so a larger raw value cannot be mA. 120 W fast charging reaches about 14 A. */
+        const val MICROAMP_THRESHOLD = 30_000.0
     }
 }
 

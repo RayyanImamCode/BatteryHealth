@@ -6,6 +6,7 @@ import com.batteryhealth.domain.health.ChargeStatus
 import com.batteryhealth.domain.health.CurrentPolarity
 import com.batteryhealth.domain.health.CurrentScale
 import com.batteryhealth.domain.health.DesignCapacity
+import com.batteryhealth.domain.health.MahPerPercent
 import com.batteryhealth.domain.health.RawBatteryReading
 import com.batteryhealth.domain.health.SensorNormalizer
 import com.batteryhealth.domain.health.SensorSettings
@@ -23,7 +24,7 @@ class BatteryMonitorTest {
     private val samples = FakeSampleDao()
     private val sessions = FakeSessionDao()
     private val resistances = FakeResistanceDao()
-    private val design = DesignCapacity(7000.0, 26.24)
+    private val design = DesignCapacity(7000.0, 26.81)
 
     private fun monitor(model: String = "RMX5085", store: SensorSettingsStore = store(model)) = BatteryMonitor(
         dataSource = object : BatteryDataSource {
@@ -35,13 +36,13 @@ class BatteryMonitorTest {
         sessionDao = sessions,
         resistanceDao = resistances,
         health = MutableStateFlow(null),
-        design = MutableStateFlow(design),
+        mahPerPercent = MutableStateFlow(MahPerPercent(70.0, 70.0)),
     )
 
     private fun store(model: String) = SensorSettingsStore(InMemoryDataStore(), SensorSettings.defaultFor(model))
 
     private suspend fun BatteryMonitor.at(
-        seconds: Int, status: ChargeStatus, level: Int = 50, current: Int = -1000, sysfs: Int = 4000,
+        seconds: Int, status: ChargeStatus, level: Int = 50, current: Int = -1000, sysfs: Int? = 4000,
     ) {
         next = RawBatteryReading(
             timestampMs = seconds * 1000L, level = level, scale = 100, status = status, rawVoltage = 4,
@@ -96,14 +97,28 @@ class BatteryMonitorTest {
         val health = summarize(sessions.rows.value, design)
         assertEquals(100.0, health.sohCharge!!.percent, 0.1)
         assertEquals(0.5, health.gate.efc, 1e-6)
-        assertNotNull(health.sohEnergy)
     }
 
     @Test fun `current steps store internal resistance`() = runTest {
         val monitor = monitor()
-        monitor.at(0, ChargeStatus.CHARGING, current = -1000, sysfs = 4000)
-        monitor.at(5, ChargeStatus.CHARGING, current = -2000, sysfs = 4060)
+        monitor.at(0, ChargeStatus.CHARGING, current = -1000, sysfs = 3990)
+        monitor.at(5, ChargeStatus.CHARGING, current = -1000, sysfs = 4000)
+        monitor.at(10, ChargeStatus.CHARGING, current = -2000, sysfs = 4060)
         assertEquals(60.0, resistances.rows.value.single().rIntMohm, 1e-9)
+    }
+
+    @Test fun `a stale voltage stores no resistance`() = runTest {
+        val monitor = monitor()
+        for (s in 0..60 step 5) monitor.at(s, ChargeStatus.CHARGING, current = -1000, sysfs = 4000)
+        monitor.at(65, ChargeStatus.CHARGING, current = -2000, sysfs = 4060)
+        assertTrue(resistances.rows.value.isEmpty())
+    }
+
+    @Test fun `only a whole volt fallback is stored as truncated`() = runTest {
+        val monitor = monitor()
+        monitor.at(0, ChargeStatus.CHARGING, sysfs = 4000)
+        monitor.at(5, ChargeStatus.CHARGING, sysfs = null)
+        assertEquals(listOf(4000.0 to false, 4000.0 to true), samples.rows.map { it.normalizedVoltageMv to it.isTruncatedVoltage })
     }
 
     @Test fun `learned calibration is persisted`() = runTest {
@@ -153,9 +168,9 @@ class BatteryMonitorTest {
 
     @Test fun `CSV has one column per header and leaves unknown values empty`() {
         val line = BatterySampleEntity(
-            7, 1000, 61.0, ChargeStatus.CHARGING, 4, null, -502, 502.0, null, 27.6, true, null, 2,
+            7, 1000, 61.0, ChargeStatus.CHARGING, 4, null, -502, 502.0, null, 27.6, true, null, 2, true,
         ).toCsvLine()
-        assertEquals("1000,61.0,CHARGING,4,,-502,502.0,,27.6,true,,2", line)
+        assertEquals("1000,61.0,CHARGING,4,,-502,502.0,,27.6,true,,2,true", line)
         assertEquals(SAMPLE_CSV_HEADER.split(',').size, line.split(',').size)
     }
 }

@@ -8,6 +8,7 @@ import kotlin.math.roundToLong
 data class LiveStats(
     val socPercent: Double?,
     val charging: Boolean?,
+    /** Pack current, as the sensor reports it. */
     val currentMa: Double?,
     val powerW: Double?,
     val voltageMv: Double?,
@@ -23,16 +24,21 @@ data class LiveStats(
     val screenOffMs: Long? = null,
     val healthPercent: Double? = null,
     val healthLowAccuracy: Boolean = true,
+    /** Applies to [currentMa] and [avgCurrentMa]; see [NormalizedReading.packMultiplier]. */
+    val packMultiplier: Double? = 1.0,
 )
 
 fun liveStats(
     reading: NormalizedReading,
     session: SessionSnapshot?,
-    design: DesignCapacity?,
+    mahPerPercent: MahPerPercent?,
     health: HealthSummary?,
 ): LiveStats {
     val sign = if (session?.charging == false) -1 else 1
-    val rate = session?.let { percentPerHour(it, design) }
+    val scale = session?.let { mahPerPercent?.of(it.charging) }
+    val average = session?.let { percentPerHour(it, scale) }
+    // A charge changes speed as it goes, so its average would mislead.
+    val live = session?.takeIf { it.charging }?.let { livePercentPerHour(it, scale) }
     return LiveStats(
         socPercent = reading.socPercent,
         charging = session?.charging,
@@ -42,9 +48,9 @@ fun liveStats(
         approximate = reading.voltage.lowPrecision,
         tempC = reading.tempC,
         avgCurrentMa = session?.totals?.avgCurrentMa?.let { it * sign },
-        percentPerHour = rate?.let { it * sign },
+        percentPerHour = average?.let { it * sign },
         timeLeftMs = if (session != null && reading.socPercent != null) {
-            timeLeftMs(reading.socPercent, session.charging, rate)
+            timeLeftMs(reading.socPercent, session.charging, live ?: average)
         } else {
             null
         },
@@ -54,6 +60,7 @@ fun liveStats(
         screenOffMs = session?.screenOff?.elapsedMs,
         healthPercent = health?.sohCharge?.percent,
         healthLowAccuracy = health?.gate?.lowAccuracy ?: true,
+        packMultiplier = reading.packMultiplier,
     )
 }
 
@@ -77,12 +84,12 @@ fun formatMetric(metric: Metric, stats: LiveStats, compact: Boolean, decimals: I
     val space = if (compact) "" else " "
     val about = if (stats.approximate) "~" else ""
     return when (metric) {
-        Metric.CURRENT_NOW -> stats.currentMa?.let { "${signed(it, 0)}${space}mA" }
+        Metric.CURRENT_NOW -> stats.currentMa?.let { currentLabel(it, stats.packMultiplier, compact) }
         Metric.POWER -> stats.powerW?.let { "$about${signed(it, decimals)}${space}W" }
         Metric.TIME_LEFT -> stats.timeLeftMs?.let {
             duration(it, compact) + if (compact) "" else if (stats.charging == true) " to full" else " left"
         }
-        Metric.AVG_CURRENT -> stats.avgCurrentMa?.let { "avg ${signed(it, 0)}${space}mA" }
+        Metric.AVG_CURRENT -> stats.avgCurrentMa?.let { "avg " + currentLabel(it, stats.packMultiplier, compact) }
         Metric.AVG_PERCENT_PER_HOUR -> stats.percentPerHour?.let { "${signed(it, decimals)}$space%/h" }
         Metric.MAH_USED -> stats.sessionMah?.let {
             "${it.roundToLong()}${space}mAh" + if (compact) "" else if (stats.charging == true) " added" else " used"
@@ -109,14 +116,33 @@ fun formatMetric(metric: Metric, stats: LiveStats, compact: Boolean, decimals: I
     }
 }
 
+/**
+ * A dual-cell pack that reports one cell shows the 1S equivalent, which matches the mAh figures and the design capacity.
+ * Its label says so, because the sensor reads half of it.
+ */
+fun currentLabel(packMa: Double, multiplier: Double?, compact: Boolean = false): String = when (multiplier) {
+    DUAL_CELL -> (packMa * DUAL_CELL).let {
+        if (compact) "${signed(it, 0)}mA 1S" else "${signed(it, 0, grouped = true)} mA (1S eq)"
+    }
+    // Without a usable voltage it is unknown whether the current has to be doubled.
+    null -> signed(packMa, 0) + if (compact) "mA pack" else " mA pack"
+    else -> signed(packMa, 0) + if (compact) "mA" else " mA"
+}
+
+/** What the sensor itself reads, for a dual-cell pack only. */
+fun packCurrentDetail(packMa: Double, multiplier: Double?): String? =
+    if (multiplier == DUAL_CELL) "${signed(packMa, 0)} mA pack · 2S" else null
+
+private const val DUAL_CELL = 2.0
+
 /** ROOT locale keeps the width the same on every phone, so the crop check stays valid. */
-internal fun number(value: Double, decimals: Int): String {
-    val text = String.format(Locale.ROOT, "%.${decimals}f", abs(value))
+internal fun number(value: Double, decimals: Int, grouped: Boolean = false): String {
+    val text = String.format(Locale.ROOT, "%${if (grouped) "," else ""}.${decimals}f", abs(value))
     return if (value < 0 && text.any { it in '1'..'9' }) "-$text" else text
 }
 
-internal fun signed(value: Double, decimals: Int): String =
-    number(value, decimals).let { text -> if (value > 0 && text.any { it in '1'..'9' }) "+$text" else text }
+internal fun signed(value: Double, decimals: Int, grouped: Boolean = false): String =
+    number(value, decimals, grouped).let { text -> if (value > 0 && text.any { it in '1'..'9' }) "+$text" else text }
 
 internal fun duration(ms: Long, compact: Boolean): String {
     val minutes = ms / 60_000

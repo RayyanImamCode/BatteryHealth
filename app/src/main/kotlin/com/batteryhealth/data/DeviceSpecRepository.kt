@@ -12,8 +12,10 @@ data class DeviceSpec(
     val name: String,
     val typicalMah: Int,
     val ratedMah: Int?,
+    /** Typical, like [typicalMah]. */
     val energyWh: Double?,
     val dualCell: Boolean,
+    val ratedWh: Double? = null,
 ) {
     val design get() = DesignCapacity(typicalMah.toDouble(), energyWh)
 }
@@ -56,5 +58,6 @@ class BundledDeviceSpecRepository(private val readJson: () -> String) : DeviceSp
         ratedMah = if (has("ratedMah")) getInt("ratedMah") else null,
         energyWh = if (has("energyWh")) getDouble("energyWh") else null,
         dualCell = getBoolean("dualCell"),
+        ratedWh = if (has("ratedWh")) getDouble("ratedWh") else null,
     )
 }

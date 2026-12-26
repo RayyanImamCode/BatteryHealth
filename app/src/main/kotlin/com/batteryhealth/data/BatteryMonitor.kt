@@ -8,9 +8,9 @@ import com.batteryhealth.data.db.BatterySessionEntity
 import com.batteryhealth.data.db.InternalResistanceSampleDao
 import com.batteryhealth.data.db.InternalResistanceSampleEntity
 import com.batteryhealth.data.db.SessionType
-import com.batteryhealth.domain.health.DesignCapacity
 import com.batteryhealth.domain.health.HealthSummary
 import com.batteryhealth.domain.health.LiveStats
+import com.batteryhealth.domain.health.MahPerPercent
 import com.batteryhealth.domain.health.NormalizedReading
 import com.batteryhealth.domain.health.SensorNormalizer
 import com.batteryhealth.domain.health.SensorSettings
@@ -39,7 +39,7 @@ class BatteryMonitor(
     private val sessionDao: BatterySessionDao,
     private val resistanceDao: InternalResistanceSampleDao,
     private val health: StateFlow<HealthSummary?>,
-    private val design: StateFlow<DesignCapacity?>,
+    private val mahPerPercent: StateFlow<MahPerPercent?>,
 ) {
     private val mutex = Mutex()
     private val tracker = SessionTracker()
@@ -90,7 +90,7 @@ class BatteryMonitor(
             if (session.startMs == session.endMs) lastSavedMs = session.startMs
             if (session.endMs - lastSavedMs >= SAVE_INTERVAL_MS) save(session)
         }
-        _live.value = liveStats(reading, session, design.value, health.value)
+        _live.value = liveStats(reading, session, mahPerPercent.value, health.value)
         reading
     }
 
@@ -152,6 +152,8 @@ private fun NormalizedReading.toEntity() = BatterySampleEntity(
     screenOn = raw.screenOn,
     chargeCounterUah = raw.chargeCounterUah,
     plugType = raw.plugType,
+    // Not the flag: it is also set when a precise source replaced the truncated value.
+    isTruncatedVoltage = voltage.lowPrecision,
 )
 
 internal fun SessionSnapshot.toEntity(id: Long): BatterySessionEntity {

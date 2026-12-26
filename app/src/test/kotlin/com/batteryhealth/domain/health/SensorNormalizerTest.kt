@@ -112,6 +112,14 @@ class SensorNormalizerTest {
 
     // --- pack multiplier ---
 
+    @Test fun `power is pack voltage times pack current and never uses the 1S equivalent`() {
+        val r = normalizer.normalize(raw(current = -574, voltage = 4, sysfs = 4000), gt7t)
+        val packVolts = 2 * 4.0
+        assertEquals(1148.0, r.equivalentCurrentMa!!, 0.0)
+        assertEquals(packVolts * 0.574, r.powerW!!, 1e-9)
+        assertTrue(r.powerW < packVolts * r.equivalentCurrentMa!! / 1000)
+    }
+
     @Test fun `pack level voltage is never doubled`() {
         val r = normalizer.normalize(raw(current = -1000, voltage = 7660), gt7t)
         assertEquals(1.0, r.packMultiplier!!, 0.0)
@@ -135,9 +143,50 @@ class SensorNormalizerTest {
 
     // --- scale detection ---
 
-    @Test fun `scale guess switches at 5000`() {
-        assertEquals(MILLIAMPS, SensorNormalizer().normalize(raw(current = 4999), unknown).scale)
-        assertEquals(MICROAMPS, SensorNormalizer().normalize(raw(current = 5000), unknown).scale)
+    @Test fun `scale guess switches at 30000`() {
+        assertEquals(MILLIAMPS, SensorNormalizer().normalize(raw(current = 29_999), unknown).scale)
+        assertEquals(MICROAMPS, SensorNormalizer().normalize(raw(current = 30_000), unknown).scale)
+    }
+
+    @Test fun `the unit check sees the raw current before the dual cell doubling`() {
+        // Doubled, 20000 would pass the limit. Raw, it does not.
+        val dual = unknown.copy(isDualCell = true)
+        val r = feed(15, dual, raw(current = 20_000))
+        assertEquals(MILLIAMPS, r.scale)
+        assertEquals(2.0, r.packMultiplier!!, 0.0)
+        assertEquals(20_000.0, r.currentMa!!, 0.0)
+        assertEquals(40_000.0, r.equivalentCurrentMa!!, 0.0)
+        assertNull(r.learnedScale)
+        assertEquals(MICROAMPS, SensorNormalizer().normalize(raw(current = 30_000), dual).scale)
+    }
+
+    @Test fun `the median covers 15 samples`() {
+        feed(8, unknown, raw(current = 800))
+        assertEquals(MILLIAMPS, feed(7, unknown, raw(current = 900_000)).scale)
+        // The 16th sample pushes out one low value, so the high ones are now the majority.
+        assertEquals(MICROAMPS, feed(1, unknown, raw(current = 900_000)).scale)
+    }
+
+    @Test fun `only whole volt fallbacks are low precision, a real 4000 mV is not`() {
+        assertTrue(normalizeVoltage(4).lowPrecision)
+        assertFalse(normalizeVoltage(4, precise = 4000).lowPrecision)
+        assertFalse(normalizeVoltage(4000).lowPrecision)
+    }
+
+    // --- age of the voltage ---
+
+    private fun at(seconds: Int, precise: Int) = raw(voltage = 4, sysfs = precise).copy(timestampMs = seconds * 1000L)
+
+    @Test fun `voltage age counts from the sample that changed it`() {
+        val since = listOf(0 to 4000, 5 to 4000, 10 to 4010, 15 to 4010, 20 to 4020)
+            .map { (s, mv) -> normalizer.normalize(at(s, mv), gt7t).voltageSinceMs }
+        assertEquals(listOf(null, null, 10_000L, 10_000L, 20_000L), since)
+    }
+
+    @Test fun `voltage age is unknown when it changed during a pause`() {
+        normalizer.normalize(at(0, 4000), gt7t)
+        assertNull(normalizer.normalize(at(31, 4010), gt7t).voltageSinceMs)
+        assertEquals(36_000L, normalizer.normalize(at(36, 4020), gt7t).voltageSinceMs)
     }
 
     @Test fun `scale uses the median so one spike does not flip it`() {
@@ -162,9 +211,11 @@ class SensorNormalizerTest {
     }
 
     @Test fun `ambiguous magnitude is never learned`() {
-        val r = feed(30, unknown, raw(current = 12_000))
-        assertEquals(MICROAMPS, r.scale)
-        assertNull(r.learnedScale)
+        listOf(5_000, 12_000, 29_999).forEach {
+            val r = SensorNormalizer().let { n -> (1..30).map { _ -> n.normalize(raw(current = it), unknown) }.last() }
+            assertEquals(MILLIAMPS, r.scale)
+            assertNull(r.learnedScale)
+        }
     }
 
     @Test fun `idle microamp device keeps its stored scale`() {

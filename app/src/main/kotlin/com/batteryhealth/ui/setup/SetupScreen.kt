@@ -48,7 +48,9 @@ import com.batteryhealth.domain.health.CurrentPolarity
 import com.batteryhealth.domain.health.CurrentScale
 import com.batteryhealth.domain.health.NormalizedReading
 import com.batteryhealth.domain.health.SensorSettings
+import com.batteryhealth.domain.health.currentLabel
 import com.batteryhealth.domain.health.number
+import com.batteryhealth.domain.health.packCurrentDetail
 import com.batteryhealth.domain.health.signed
 import com.batteryhealth.service.MonitorStarter
 import com.batteryhealth.ui.AppScreen
@@ -101,15 +103,23 @@ private fun BatteryForm(form: SetupForm, spec: DeviceSpec?, edit: ((SetupForm) -
     Text(
         when {
             spec == null -> "This phone is not in the built-in list. Look up the typical battery capacity and enter it."
-            spec.ratedMah != null -> "${spec.name}: ${spec.typicalMah} mAh typical, ${spec.ratedMah} mAh rated. Please confirm."
-            else -> "${spec.name}: ${spec.typicalMah} mAh typical. Please confirm."
+            else -> "${spec.name}: ${capacity(spec.typicalMah, spec.energyWh)} typical. Please confirm."
         },
     )
+    if (spec?.ratedMah != null) {
+        Text(
+            "Rated minimum: ${capacity(spec.ratedMah, spec.ratedWh)}. For reference only.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     NumberField("Design capacity (mAh)", form.mah, form.mahError.takeIf { form.mah.isNotBlank() }) { text ->
         edit { it.copy(mah = text) }
     }
     NumberField("Design energy (Wh), optional", form.wh, form.whError) { text -> edit { it.copy(wh = text) } }
 }
+
+private fun capacity(mah: Int, wh: Double?): String =
+    "${number(mah.toDouble(), 0, grouped = true)} mAh" + (wh?.let { " / ${number(it, 2)} Wh" } ?: "")
 
 @Composable
 private fun NumberField(label: String, value: String, error: String?, onChange: (String) -> Unit) {
@@ -173,7 +183,7 @@ private fun ProbeReadings(reading: NormalizedReading) {
     val about = if (reading.voltage.lowPrecision) "~" else ""
     ProbeRow("", "Raw", "Corrected")
     ProbeRow("Voltage", reading.raw.rawVoltage?.toString(), reading.voltage.millivolts?.let { "$about${number(it / 1000, 3)} V" })
-    ProbeRow("Current", reading.raw.rawCurrent?.toString(), reading.currentMa?.let { "${signed(it, 0)} mA" })
+    ProbeRow("Current", reading.raw.rawCurrent?.toString(), reading.currentMa?.let { packCurrentDetail(it, reading.packMultiplier) ?: currentLabel(it, reading.packMultiplier) })
     ProbeRow("Power", null, reading.powerW?.let { "$about${signed(it, 2)} W" })
     val status = when (reading.raw.status) {
         ChargeStatus.CHARGING -> "Charging"

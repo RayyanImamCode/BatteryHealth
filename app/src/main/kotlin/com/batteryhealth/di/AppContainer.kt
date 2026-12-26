@@ -19,6 +19,7 @@ import com.batteryhealth.data.monitorDataStore
 import com.batteryhealth.data.sensorDataStore
 import com.batteryhealth.domain.health.DesignCapacity
 import com.batteryhealth.domain.health.HealthSummary
+import com.batteryhealth.domain.health.MahPerPercent
 import com.batteryhealth.domain.health.SensorNormalizer
 import com.batteryhealth.domain.health.SensorSettings
 import com.batteryhealth.service.NotificationConfig
@@ -50,8 +51,10 @@ class AppContainer(context: Context) {
     val deviceSpec: DeviceSpec? by lazy { BundledDeviceSpecRepository(appContext).find(Build.MODEL) }
     val profileStore: BatteryProfileStore by lazy { BatteryProfileStore(appContext.sensorDataStore, deviceSpec?.design) }
     val design: StateFlow<DesignCapacity?> by lazy { profileStore.design.stateIn(appScope, SharingStarted.Eagerly, null) }
-    val health: StateFlow<HealthSummary?> by lazy {
-        HealthRepository(database.sessionDao(), design).summary.stateIn(appScope, SharingStarted.Eagerly, null)
+    private val healthRepository by lazy { HealthRepository(database.sessionDao(), design) }
+    val health: StateFlow<HealthSummary?> by lazy { healthRepository.summary.stateIn(appScope, SharingStarted.Eagerly, null) }
+    val mahPerPercent: StateFlow<MahPerPercent?> by lazy {
+        healthRepository.mahPerPercent.stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
     val monitor: BatteryMonitor by lazy {
@@ -63,7 +66,7 @@ class AppContainer(context: Context) {
             sessionDao = database.sessionDao(),
             resistanceDao = database.resistanceDao(),
             health = health,
-            design = design,
+            mahPerPercent = mahPerPercent,
         )
     }
     val widgets: WidgetUpdater by lazy { WidgetUpdater(appContext, monitor.live) }
